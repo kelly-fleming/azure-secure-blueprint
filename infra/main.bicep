@@ -33,6 +33,15 @@ param tags object = {
   project: 'fictional-blueprint'
 }
 
+@description('IPv4 address space for the virtual network.')
+param vnetAddressPrefix string = '10.20.0.0/16'
+
+@description('Delegated App Service integration subnet within the VNet address space.')
+param integrationSubnetPrefix string = '10.20.1.0/24'
+
+@description('Separate private endpoint subnet within the VNet address space.')
+param privateEndpointSubnetPrefix string = '10.20.2.0/24'
+
 // Map unsupported characters to 0 so even malformed inputs cannot create invalid
 // resource names. This normalization can collide; it does not establish uniqueness.
 var alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789'
@@ -41,6 +50,9 @@ var normalizedSuffix = join(map(range(0, length(uniqueSuffix)), i => contains(al
 var storageAccountName = '${normalizedPrefix}${environment}${normalizedSuffix}'
 var appServicePlanName = '${normalizedPrefix}-${environment}-plan-${normalizedSuffix}'
 var webAppName = '${normalizedPrefix}-${environment}-web-${normalizedSuffix}'
+var vnetName = '${normalizedPrefix}-${environment}-vnet-${normalizedSuffix}'
+var blobEndpointName = '${normalizedPrefix}-${environment}-blob-pe-${normalizedSuffix}'
+var webEndpointName = '${normalizedPrefix}-${environment}-web-pe-${normalizedSuffix}'
 
 module storage './modules/storage.bicep' = {
   name: 'storage'
@@ -61,6 +73,26 @@ module plan './modules/app-plan.bicep' = {
   }
 }
 
+module network './modules/network.bicep' = {
+  name: 'network'
+  params: {
+    name: vnetName
+    location: location
+    tags: tags
+    vnetAddressPrefix: vnetAddressPrefix
+    integrationSubnetPrefix: integrationSubnetPrefix
+    privateEndpointSubnetPrefix: privateEndpointSubnetPrefix
+  }
+}
+
+module dns './modules/private-dns.bicep' = {
+  name: 'dns'
+  params: {
+    vnetId: network.outputs.vnetId
+    tags: tags
+  }
+}
+
 module web './modules/web-app.bicep' = {
   name: 'web'
   params: {
@@ -68,6 +100,22 @@ module web './modules/web-app.bicep' = {
     location: location
     tags: tags
     planId: plan.outputs.planId
+    integrationSubnetId: network.outputs.integrationSubnetId
+  }
+}
+
+module endpoints './modules/private-endpoints.bicep' = {
+  name: 'endpoints'
+  params: {
+    location: location
+    tags: tags
+    blobEndpointName: blobEndpointName
+    webEndpointName: webEndpointName
+    privateEndpointSubnetId: network.outputs.privateEndpointSubnetId
+    storageId: storage.outputs.storageId
+    appId: web.outputs.appId
+    blobPrivateDnsZoneId: dns.outputs.blobPrivateDnsZoneId
+    webPrivateDnsZoneId: dns.outputs.webPrivateDnsZoneId
   }
 }
 
@@ -79,3 +127,8 @@ output planId string = plan.outputs.planId
 output appName string = web.outputs.appName
 output appId string = web.outputs.appId
 output principalId string = web.outputs.principalId
+output vnetId string = network.outputs.vnetId
+output integrationSubnetId string = network.outputs.integrationSubnetId
+output privateEndpointSubnetId string = network.outputs.privateEndpointSubnetId
+output blobPrivateEndpointId string = endpoints.outputs.blobPrivateEndpointId
+output webPrivateEndpointId string = endpoints.outputs.webPrivateEndpointId

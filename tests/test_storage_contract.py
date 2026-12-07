@@ -1,39 +1,19 @@
-"""Storage module contracts against future compiled ARM; never contact Azure."""
+"""Storage module contracts against compiled ARM; never contact Azure."""
 
 import json
 from pathlib import Path
 import unittest
 
+from arm_inspector import require_resource_entry
+from artifacts import load_artifact
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def templates(template):
-    """Visit inline module templates without evaluating ARM expressions."""
-    yield template
-    for resource in template.get('resources', []):
-        if resource.get('type', '').lower() == 'microsoft.resources/deployments':
-            nested = resource.get('properties', {}).get('template')
-            if isinstance(nested, dict):
-                yield from templates(nested)
-
-
 class StorageContractTests(unittest.TestCase):
     def test_compiled_storage_module(self):
-        artifact = ROOT / 'build/main.json'
-        self.assertTrue(
-            artifact.is_file(),
-            'Compile infra/main.bicep to fresh build/main.json after module composition; do not use stale output.',
-        )
-        template = json.loads(artifact.read_text(encoding='utf-8'))
-        matches = [
-            (owner, resource)
-            for owner in templates(template)
-            for resource in owner.get('resources', [])
-            if resource.get('type', '').lower() == 'microsoft.storage/storageaccounts'
-        ]
-        self.assertEqual(len(matches), 1, 'Expected exactly one storage account in compiled module templates.')
-        owner, storage = matches[0]
+        owner, storage = require_resource_entry(load_artifact(), 'Microsoft.Storage/storageAccounts')
         self.assertEqual(storage['type'], 'Microsoft.Storage/storageAccounts')
         self.assertEqual(storage['apiVersion'], '2023-05-01')
         self.assertEqual(storage['kind'], 'StorageV2')

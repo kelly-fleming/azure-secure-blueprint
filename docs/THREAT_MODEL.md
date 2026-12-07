@@ -1,52 +1,68 @@
-# Threat model and operational limitations
+# Threat model and security boundaries
 
-This fictional, source-only reference has not been deployed. It is not
-production-ready. Nothing has been deployed, and no runtime security evidence is
-available. Public access is disabled as static configuration in the templates;
-that configuration is not proof of effective runtime isolation.
+Azure Secure Blueprint is a fictional, source-only reference architecture. This
+model describes static configuration and residual risks, not observed runtime
+security, a deployed application, or production assurance. It contains no
+application workload or customer data. See the [architecture](ARCHITECTURE.md)
+and [networking guide](NETWORKING.md) for resource ownership and intended paths.
 
-## Assets and boundaries
+## Actors and trust boundaries
 
-The assets in scope are authored infrastructure source, nonsecret example
-parameters, generated local ARM JSON, and the integrity of static assertions/CI.
-If provisioned separately, the plan, Web App identity, and storage account would
-be additional assets. There is no customer data or runtime workload in this repo.
-An existing resource group is the management scope, not a network security boundary.
-See [Architecture](ARCHITECTURE.md) for the component and absent-data-flow diagram.
+Internet clients, intended private clients, other VNet-connected systems,
+contributors, and operators with management-plane permissions have different
+access paths. A resource group is a management scope, not a network boundary.
+The managed Web App is outside the VNet; its delegated app-integration subnet
+supports outbound private requests. The separate private-endpoints subnet hosts
+the sites and Blob private endpoints. Neither subnet separation nor Private Link
+supplies application authentication or data-plane authorization.
 
-Assume a reviewer can inspect source and generated JSON, but compilation does not
-evaluate every runtime expression or reveal effective Azure policy. A contributor
-could weaken a control or its assertion; a compromised tool or mutable action tag
-could undermine the checks. An operator with deployment permissions could also
-change resources independently of source. Those actors and changes require review;
-the template alone cannot police them.
+Contributors can weaken a resource or its assertion; a compromised compiler or
+mutable action reference can undermine static checks. Management-plane actors
+can alter public access, DNS, endpoint associations, routing or permissions after
+deployment independently of source. Templates cannot police those changes.
 
-| Threat | Authored control or boundary | Residual gap |
+| Threat | Declared control and purpose | Residual risk |
 | --- | --- | --- |
-| Unintended public data-plane exposure | Storage and Web App set `publicNetworkAccess` to `Disabled`; anonymous blob access is disabled. | No private endpoints, private DNS, or private network integration exist. Endpoints remain inaccessible until future networking; no live isolation has been verified. |
-| Credential or data disclosure | No secret inputs, app settings, key retrieval, or credential outputs are included; Shared Key is disabled. | Static patterns are not a complete secret scanner. Contributors must avoid secrets in source, tags, logs, or generated output. No Key Vault is included. |
-| Unauthorized app-to-storage access | No role assignments (RBAC) and no authorized app-to-storage connectivity are configured. | A managed identity alone grants no storage permissions. Authentication identity, network path, and authorization must all be designed before any future connection. |
-| Weak transport or administrative exposure | Templates require HTTPS/TLS 1.2, disable FTPS and remote debugging, and set SCM TLS 1.2. | No App Service deployment runtime or application exists to assess. These properties do not prove application authentication, authorization, or patching. |
-| Undetected drift or incidents | Static source and compiled-ARM assertions can detect the regressions they explicitly cover when executed. | No monitoring, alerting, audit-log integration, drift detection, or incident response automation is provisioned. No checks have been run. |
-| Build or dependency compromise | Local Bicep modules and restricted CI permissions reduce dependency/access scope. | Bicep binary integrity and action refs require operator review; major action tags are mutable. Passing static checks do not independently establish tool trust. |
-| Accidental spend or unsuitable placement | No deployment command exists in the supported check workflow. | Infrastructure would bill if deployed, even with no traffic. Region, quota, SKU availability, and pricing require independent operator review. |
+| Public data-plane exposure | Both services set publicNetworkAccess to Disabled; anonymous blob public access and Shared Key are disabled. The sites private endpoint provides the intended inbound path. | Private clients still need the intended DNS and network path. Public access can be changed through the management plane. Declared controls are not evidence of effective isolation. |
+| Lateral access from connected systems | Separate app-integration and private-endpoints subnets distinguish outbound delegation from inbound endpoint access. Only integration delegates to Microsoft.Web/serverFarms. | The endpoint subnet is not a complete security boundary. No NSG policy filters lateral traffic; other VNet-connected systems may reach endpoints. Network reachability does not grant data-plane authorization. |
+| DNS or endpoint misassociation | The Blob connection targets storageId/blob; the Web connection targets appId/sites. Each endpoint has one matching DNS zone group, and each private DNS zone has a link to the intended VNet with registration disabled. | Wrong service IDs, subnet IDs, zone groups or VNet links could redirect or break the intended path. DNS zone association is not proof of observed resolution, endpoint approval or service identity. No manual A records are declared. |
+| Address-space mistakes | Offline example checks require canonical RFC1918 IPv4, subnet containment and nonoverlap, with integration capacity /24 or larger. | Bicep decorators do not enforce CIDR arithmetic. Configurable CIDRs can conflict with an external network or be changed outside the checked example; static checks cannot establish Azure acceptance or future address capacity. |
+| Outbound exfiltration | Integration provides an intended private path to the Blob endpoint; storage public ingress remains disabled. | vnetRouteAllEnabled is false. Ordinary internet egress is not forced into the VNet. No firewall, NAT gateway, UDR or egress inspection restricts outbound destinations. Private endpoints do not prevent a compromised workload from exfiltrating to other reachable destinations. |
+| Unauthorized storage access | No role assignments (RBAC), credentials or application storage connection are supplied. | A managed identity alone grants no storage permissions. Identity, network access and authorization remain separate. A future workload would need explicit data permissions and its own application security design. |
+| Weak transport or administrative access | Storage requires HTTPS and TLS 1.2; Web App requires HTTPS, app/SCM TLS 1.2, disabled FTPS and disabled remote debugging. | No App Service deployment runtime or application is supplied to assess authentication, authorization, patching or actual TLS negotiation. Private SCM DNS and client reachability do not establish successful administrative access. |
+| Credential disclosure | No secret inputs, key retrieval or credential outputs are included; Shared Key is disabled. | Static patterns are not a complete secret scanner. Contributors must avoid secrets in source, tags, logs and generated output. No Key Vault is included. |
+| Management-plane drift and incidents | Source and compiled ARM assertions describe fixed controls and resource associations. | No monitoring, alerting, audit-log integration, drift detection or incident-response automation is provisioned. An operator can change resources independently of source. |
+| Tool or dependency compromise | Local modules and restricted CI permissions reduce dependency and access scope. | Static checks cannot establish compiler integrity or tool trust. Mutable action references and operator tools remain trust dependencies. |
+| Accidental spend or unsuitable placement | The supported checking workflow has no deployment command. | Infrastructure would bill if deployed, even without traffic. Region, quota, SKU availability and pricing need environment-specific assessment. |
 
-## Explicit exclusions
+## Reference scope and exclusions
 
-There are no private endpoints, role assignments, Key Vault, or monitoring
-resources. There is no App Service deployment runtime, code/artifact deployment,
-application package, storage container, authorized app-to-storage connectivity, or
-working website. No production support or operational recovery design is implied.
-Future networking or authorization is outside this release and must not be assumed
-enabled merely because an identity is declared.
+This small reference architecture makes service, subnet and DNS associations
+explicit without selecting an organization's traffic policy or connectivity
+infrastructure. No NSG policy or egress inspection is included because permitted
+sources and destinations depend on the consuming environment. This exclusion
+leaves lateral access and outbound exfiltration risks; it is not an isolation
+claim. There is no hybrid access, VPN, ExpressRoute or peering configuration.
+No DNS resolver or hybrid DNS forwarding is included: the declared design uses
+Azure-provided DNS and VNet-linked private zones, without provisioning private
+clients or an on-premises name-resolution path.
+
+There are no role assignments, Key Vault or monitoring resources, storage
+container, application settings, application package or code/artifact deployment.
+No authorized app-to-storage transaction is demonstrated. The managed identity
+is an identity declaration, and the intended Blob network path does not supply
+permissions. No production support or operational recovery design is implied.
+
+## Evidence limits
 
 Template compilation cannot prove effective policy, SKU availability, global name
-uniqueness, costs, or real deployment. It also cannot prove provider acceptance,
-actual TLS negotiation, effective RBAC, or network reachability. Generated identity
-principal IDs remain deployment-time values, not observed evidence. Source and
-synthetic tests cannot replace the real compiled artifact, and compiled assertions
-cannot replace runtime assessment. See [Test strategy](TEST_STRATEGY.md) and
-[Validation](VALIDATION.md) for the evidence boundaries.
+uniqueness, costs, or real deployment. It cannot establish DNS resolution,
+provider acceptance, endpoint approval, effective RBAC, actual TLS negotiation,
+or runtime reachability. Generated principal IDs remain deployment-time values,
+not observed evidence. Source and synthetic assertions do not replace the fresh
+compiled artifact; compiled assertions do not replace runtime assessment.
+See [Test strategy](TEST_STRATEGY.md) and [Validation](VALIDATION.md) for static
+coverage and evidence boundaries.
 
-Report suspected vulnerabilities according to [Security policy](../SECURITY.md).
-This document records intended controls and known gaps, not a security certification.
+Report suspected vulnerabilities according to the [security policy](../SECURITY.md).
+This model records configured intent and residual risks, not a security certification.

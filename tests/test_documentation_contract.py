@@ -1,6 +1,7 @@
 """Documentation boundaries; these assertions do not establish runtime security."""
 
 from pathlib import Path
+import re
 import unittest
 
 
@@ -14,8 +15,9 @@ def normalized_document(relative_path):
 class DocumentationContractTests(unittest.TestCase):
     def test_architecture_declares_no_deployment_and_no_production_assurance(self):
         architecture = normalized_document("docs/ARCHITECTURE.md")
-        self.assertIn("nothing has been deployed", architecture)
-        self.assertIn("not production-ready", architecture)
+        self.assertIn('source-only', architecture)
+        self.assertRegex(architecture, r'not a deployed application|no (?:live )?deployment results')
+        self.assertRegex(architecture, r'not.{0,100}production.{0,30}assurance')
         # Catch affirmative readiness claims even if a disclaimer is also present.
         self.assertNotRegex(
             architecture,
@@ -24,10 +26,10 @@ class DocumentationContractTests(unittest.TestCase):
 
     def test_networking_and_identity_limits_are_explicit(self):
         architecture = normalized_document("docs/ARCHITECTURE.md")
-        self.assertRegex(
-            architecture,
-            r"endpoints remain inaccessible until private networking is implemented",
-        )
+        for concept in ('app-integration', 'private-endpoints', 'outbound', 'inbound',
+                        'private endpoint', 'dns zone group', 'vnet link'):
+            self.assertIn(concept, architecture)
+        self.assertNotRegex(architecture, r'endpoints remain inaccessible until private networking is implemented|no private endpoints')
         self.assertIn("a managed identity alone grants no storage permissions", architecture)
         self.assertIn("there are no role assignments", architecture)
         self.assertIn("no runtime application", architecture)
@@ -35,8 +37,21 @@ class DocumentationContractTests(unittest.TestCase):
     def test_scope_diagram_and_cost_caveat_are_present(self):
         architecture = normalized_document("docs/ARCHITECTURE.md")
         self.assertIn("targetscope = 'resourcegroup'", architecture)
-        self.assertIn("web app --x--> storage data plane", architecture)
+        self.assertIn('```mermaid', architecture)
+        self.assertIn('privatelink.azurewebsites.net', architecture)
+        self.assertIn('privatelink.blob.core.windows.net', architecture)
+        self.assertRegex(architecture, r'network reachability does not grant.{0,40}authorization')
         self.assertIn("cost-bearing resources if deployed", architecture)
+
+    def test_architecture_local_links(self):
+        path = ROOT / 'docs/ARCHITECTURE.md'
+        source = path.read_text(encoding='utf-8')
+        targets = re.findall(r'\[[^\]]+\]\(([^)]+)\)', source)
+        self.assertIn('NETWORKING.md', targets)
+        for target in targets:
+            if not target.startswith(('https://', 'http://', '#')):
+                with self.subTest(target=target):
+                    self.assertTrue((path.parent / target.split('#', 1)[0]).is_file())
 
 if __name__ == "__main__":
     unittest.main()

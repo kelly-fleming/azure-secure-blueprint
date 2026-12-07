@@ -14,6 +14,23 @@ capacity of one worker. Free, Shared, Windows, and other SKU tiers are outside t
 module's contract. Region availability, quota, provider acceptance, and current
 pricing require independent operator review.
 
+Linux Basic retains a small compute footprint while supporting the declared
+Web App VNet integration and private endpoint design. Main supplies the same
+region to the plan, Web App, and VNet; regional integration requires the Web App
+and VNet to be in the same region. The plan remains one resource: subnet
+integration belongs to the Web App, while private endpoints and DNS associations
+belong to separate networking modules.
+
+The Web App requires `integrationSubnetId` from the `app-integration` subnet,
+delegated to `Microsoft.Web/serverFarms`, for outbound private destinations.
+The separate inbound `sites` endpoint uses the `private-endpoints` subnet.
+Public ingress stays disabled. `vnetRouteAllEnabled` is explicitly false, so
+ordinary internet egress is not forced through the VNet. See the
+[networking guide](NETWORKING.md) for traffic paths and DNS ownership, and the
+[Web App security guide](WEB_SECURITY.md) for the site's controls. Private SCM
+reachability depends on the client's DNS and network path; it is not established
+by choosing a plan SKU.
+
 Outputs are only `planId` and `planName`. The ID is a nonsecret resource ID that
 main composition passes to the Web App as its plan reference. No credentials,
 publishing profiles, or runtime state are retrieved. `infra/main.bicep` calls this
@@ -22,13 +39,13 @@ module with the selected SKU, deterministic name, location, and shared tags.
 The plan SKU is cost-bearing if provisioned, even without a Web App workload or
 traffic. No runtime workload, application code, or artifact deployment is included
 in this module. A plan's compute capacity does not create a storage connection or
-grant permissions. Nothing has been deployed, and no cost measurement or runtime
-security result is claimed.
+grant permissions. This source-only design supplies no measured cost or runtime
+security result, and networking does not grant storage RBAC permissions or
+implement application authentication.
 
 `tests/test_compute_contract.py` contains independent nested-template traversal
 and assertions for the resource type/API, Linux settings, Basic SKU parameter
 contract, explicit capacity, and ID/name-only outputs. It expects fresh
 `build/main.json` after composition and compilation; missing output or an absent
 plan fails explicitly. It checks known ARM expressions structurally without
-evaluating deployment parameters or claiming Azure acceptance. Compilation and
-these contract tests passed in Docker on 2026-10-28.
+evaluating deployment parameters or claiming Azure acceptance.

@@ -1,39 +1,27 @@
 targetScope = 'resourceGroup'
 
-// A source-only network module, not yet composed by main.bicep.
-// The two subnets serve distinct traffic directions. No actual network is deployed.
-
-@description('Fictional virtual network name, scoped to an existing resource group.')
-@minLength(2)
-param virtualNetworkName string
-
+param name string
 param location string
 param tags object
+param vnetAddressPrefix string
+param integrationSubnetPrefix string
+param privateEndpointSubnetPrefix string
 
-@description('Fictional RFC1918 VNet CIDR, containing both subnets.')
-param vnetCidr string = '10.42.0.0/16'
-
-@description('Delegated App Service integration subnet (outbound only).')
-param integrationSubnetCidr string = '10.42.1.0/26'
-
-@description('Separate subnet for inbound App Service and Blob private endpoints.')
-param privateEndpointSubnetCidr string = '10.42.2.0/27'
-
-resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
-  name: virtualNetworkName
+resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+  name: name
   location: location
   tags: tags
   properties: {
     addressSpace: {
       addressPrefixes: [
-        vnetCidr
+        vnetAddressPrefix
       ]
     }
     subnets: [
       {
         name: 'app-integration'
         properties: {
-          addressPrefix: integrationSubnetCidr
+          addressPrefix: integrationSubnetPrefix
           delegations: [
             {
               name: 'app-service'
@@ -47,7 +35,7 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
       {
         name: 'private-endpoints'
         properties: {
-          addressPrefix: privateEndpointSubnetCidr
+          addressPrefix: privateEndpointSubnetPrefix
           privateEndpointNetworkPolicies: 'Disabled'
         }
       }
@@ -55,7 +43,6 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   }
 }
 
-// Only nonsecret resource identifiers; no endpoints or DNS are provisioned yet.
-output virtualNetworkId string = network.id
-output integrationSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', virtualNetworkName, 'app-integration')
-output privateEndpointSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', virtualNetworkName, 'private-endpoints')
+output vnetId string = vnet.id
+output integrationSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', vnet.name, 'app-integration')
+output privateEndpointSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', vnet.name, 'private-endpoints')

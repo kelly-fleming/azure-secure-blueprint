@@ -10,6 +10,11 @@ if ! command -v bicep >/dev/null 2>&1; then
   printf '%s\n' 'Install standalone Bicep CLI 0.37.4 on PATH; see docs/TOOLCHAIN.md.' >&2
   exit 1
 fi
+bicep_version="$(bicep --version)"
+if [[ ! "$bicep_version" =~ ^Bicep\ CLI\ version\ 0\.37\.4(\ |$) ]]; then
+  printf '%s\n' 'Standalone Bicep CLI 0.37.4 is required; see docs/TOOLCHAIN.md.' >&2
+  exit 1
+fi
 if ! command -v python >/dev/null 2>&1; then
   printf '%s\n' 'Install Python 3.12 or newer on PATH as python; see docs/VALIDATION.md.' >&2
   exit 1

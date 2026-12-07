@@ -1,43 +1,37 @@
 # Offline validation workflow
 
-Local lint, compilation, parameter compilation, and all 72 unittest cases passed
-in Docker on 2026-10-28, using Bicep 0.37.4 and Python 3.12. The runner had networking
-disabled. Nothing has been deployed. No Azure account, Azure CLI,
-subscription, credentials, or authentication is required for these local checks.
+Azure Secure Blueprint uses local lint, Bicep compilation and Python unittest
+assertions to inspect source and compiled-template contracts. No Azure account,
+Azure CLI, subscription, credentials or authentication is required. This workflow
+performs no deployment or runtime application checks.
 
-The [Docker workflow](QUICKSTART.md#docker-workflow) installs the local tools during
-image build and runs this same script. Rebuild the image after changing sources.
-The source-only release is validated and ready to publish. Verification covers
-local source and compiled-template contracts; deployment acceptance and runtime
-behavior depend on the target Azure environment.
+On December 7, 2026, the v0.2.0 source passed the local Docker check using
+Bicep 0.37.4 and Python 3.12.16. With container networking disabled, the check
+completed Bicep lint, template and dev parameter compilation, and all 120 unittest
+cases. These results cover the offline contracts described below. Azure deployment
+and connectivity remain unverified.
 
-Additional disposable-container checks passed: invocation from another directory
-and a checkout path containing spaces; replacement of stale generated artifacts;
-actual invalid-Bicep compilation stopping before tests and removing old artifacts;
-nonzero status propagation at lint, build, parameter-build, and unittest boundaries;
-and missing-compiler setup advice. Failure-boundary checks used isolated tool
-doubles; the invalid-Bicep case used the real compiler. A final rebuilt-image run
-also exported fresh JSON through the documented `build/` bind mount.
+## Tools and supported commands
 
-Install a standalone Bicep CLI on PATH as `bicep`, using the **0.37.4** reference
-in [Toolchain](TOOLCHAIN.md), and Python **3.12 or newer** on PATH as `python`.
-The script checks executable availability and Python's version; it does not install
-tools or enforce the Bicep pin. The operator must select the documented CLI version.
-See the official [Bicep installation instructions](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/install)
-and [Python downloads](https://www.python.org/downloads/). Use Bash (for example,
-Git Bash on Windows) with standard `dirname`, `mkdir`, and `rm` utilities.
+Install standalone Bicep CLI **0.37.4** on PATH as bicep and Python **3.12 or newer**
+on PATH as python. Use Bash (Git Bash is an option on Windows) with standard
+dirname, mkdir and rm utilities. The script checks executable availability,
+enforces Bicep 0.37.4 and Python's minimum version, and does not install tools.
+See [Toolchain](TOOLCHAIN.md) and
+[Quickstart](QUICKSTART.md) for setup and the Docker workflow. Rebuild the Docker
+image after source edits; the run uses --network none and the same check script.
 
-When execution is authorized, run from the repository root:
+From the repository root:
 
 ```bash
 bash scripts/check.sh
 ```
 
-The script anchors paths to its own repository directory, so invoking its absolute
-path from another working directory follows the same workflow. It uses
-`set -Eeuo pipefail` and stops on the first error with a nonzero status. Missing
-tools or an older Python produce setup advice. It creates ignored `build/`, deletes
-both named generated artifacts before lint/compilation, then runs in this order:
+The script anchors paths to its own repository directory, including when invoked
+by absolute path from another working directory. It uses set -Eeuo pipefail and
+stops on the first failure with nonzero status. Missing tools or an older Python
+produce setup advice. It creates ignored build/ and removes both named generated
+artifacts before lint and compilation. Its command sequence is:
 
 ```bash
 bicep lint infra/main.bicep
@@ -46,44 +40,52 @@ bicep build-params params/dev.bicepparam --outfile build/dev.parameters.json
 python -m unittest discover -s tests -v
 ```
 
-These commands completed successfully. They verify compilation and static
-contracts; Azure deployment and runtime security are outside this workflow. A failure stops
-subsequent commands; a partial output from that failed run is not evidence. Rerun
-the entire pipeline after correcting the cause so it clears outputs and recompiles.
-Do not run concurrent checks in the same checkout: they share the two output paths.
+For direct investigation, create build/ and delete both old generated files
+before using these commands. Stop on any failure: old or partial output is not
+evidence. After correcting the cause, rerun the full script so it clears outputs
+and recompiles. Avoid concurrent checks in one checkout because the artifact
+paths are shared. Generated build/ files stay local and ignored.
 
-For separate operator investigation, the direct commands above are available;
-create `build/` and remove both old generated files before compiling. Compiled tests
-need actual fresh artifacts, while synthetic tests exercise independent fixtures.
-Boundary checks also compare artifact/source timestamps, which cannot establish
-provenance. Never substitute handcrafted fixtures for compiled output or commit
-`build/`. See [Test strategy](TEST_STRATEGY.md) for what assertions can establish.
+Formatting is intentional source maintenance; CI does not rewrite source.
+The check script does not format, install packages, authenticate to Azure, run
+what-if, publish modules or deploy resources. CI installs the pinned tools and
+invokes the same script with no Azure credentials or secrets. Building the Docker
+image needs internet access for tools; the container check run needs none.
 
-Formatting is separate human source maintenance, not a CI mutation. Consult the
-selected CLI's help for supported formatting options; `bicep format infra/main.bicep`
-rewrites source and should only be run intentionally, followed by diff review.
-The check script performs local validation without formatting, cloud calls,
-deployment, authenticated what-if, or package installation.
+## Contract coverage
 
-## Verified contracts
-
-| Area | Completed verification |
+| Area | Authored assertions |
 | --- | --- |
-| CLI and lint | Bicep 0.37.4 lint/build/build-params completed without diagnostics; configuration assertions passed. |
-| Compiler representation | Fresh compiled module outputs, deployment references, dependency arrays, variable references, and nested `siteConfig` passed the contract suites. |
-| Resource contracts | Linux reserved/SKU/capacity, identity, public-network controls, TLS/SCM, Shared Key, and default OAuth passed static assertions. |
-| Inspector and fixtures | Inspector, storage/Web mutation tests, and security regressions passed, including expected negative-control failures. |
-| Composition and parameters | Fresh artifacts passed resource inventory, safe-output, module wiring, and dev configuration checks. |
-| Source and documentation | Layout, naming, check-script/workflow source patterns, local links, scope statements, editor conventions, and license assertions passed. |
+| Resource security | Linux Basic plan SKU/capacity, managed identity, disabled public access, HTTPS/TLS/SCM, disabled FTPS/debugging, Shared Key and blob public access, and default OAuth. |
+| Composition | Six exact module inventories, parameter/output ownership and dependencies; twelve nonsecret main outputs and internal DNS outputs. |
+| Network | One VNet with two inline subnets, delegated integration, endpoint policy, Azure-provided DNS and rejection of unexpected network resources. |
+| Private DNS | Exact zones and child VNet links, global location, disabled registration, parent/name/dependency associations and rejection of manual records. |
+| Endpoints | Blob/storage and sites/app associations, endpoint subnet, automatic connections and one matching child DNS zone group per endpoint. |
+| Routing | Required integration subnet reference and explicit Route All false; inbound access is a separate endpoint contract. |
+| Addresses | Nine fictional dev inputs and main defaults; canonical RFC1918 IPv4, containment, nonoverlap and conservative integration capacity. CIDR arithmetic is an offline example check, not a Bicep decorator. |
+| Mutations | Independent positives and single-control negatives for security, cross-wiring, missing/duplicate resources, wrong zones/subnets, unsafe outputs and invalid address layouts. |
+| Repository | Local links, documented interfaces, project identity, workflow/source patterns, editor conventions and license boundaries. |
+
+Unittest discovery includes the networking test files without a separate runner.
+Compiled entry points require actual fresh build/main.json and dev.parameters.json.
+The networking assertions extract their owning nested module; inline subnets are
+read directly from properties.subnets. All compiled checks reject missing or stale
+artifacts relative to Bicep sources/configuration (and the dev parameter source
+for compiled parameters). Timestamps detect staleness, not provenance. Handcrafted
+fixtures must never substitute for compiled output. The shared JSON reader rejects
+duplicate keys and nonstandard numeric constants. Runner regressions execute the
+actual Bash script with disposable stub tools, checking version rejection, stale
+output removal, paths with spaces and failure propagation at every stage. See
+[Test strategy](TEST_STRATEGY.md) for independent synthetic cases and expressions.
 
 ## Technical limits
 
-Static verification establishes the template contracts. It does not provision
-resources, evaluate effective policy/RBAC, reserve names, establish regional SKU
-availability, measure costs, or assess runtime security. The inspector does not
-evaluate runtime expressions or linked/symbolic templates. Timestamp checks detect
-stale artifacts but do not establish provenance; always rebuild through the script.
+Static assertions inspect declared controls and known expression shapes. They do
+not evaluate ARM expressions or establish Azure acceptance, endpoint approval,
+DNS resolution, effective authorization, runtime reachability or production
+security. Linked/symbolic templates fail explicitly in the inspector rather than
+producing an incomplete inventory. Principal IDs are deployment-time values.
 
-The reference contains no runtime application, private endpoints, or app-to-storage
-authorization. Resources incur costs if separately deployed. See
-[Architecture](ARCHITECTURE.md) and [Test strategy](TEST_STRATEGY.md).
+The reference includes private networking but no application workload or storage
+RBAC permissions. Resources incur costs if separately deployed. See
+[Architecture](ARCHITECTURE.md) and [Networking](NETWORKING.md) for technical scope.

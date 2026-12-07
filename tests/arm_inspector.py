@@ -14,8 +14,20 @@ class InspectionError(AssertionError):
 
 
 def parse_template(source, label='ARM JSON'):
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise InspectionError(f'{label}: duplicate JSON key {key!r}')
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise InspectionError(f'{label}: nonstandard JSON constant {value}')
+
     try:
-        template = json.loads(source)
+        template = json.loads(source, object_pairs_hook=unique_object,
+                              parse_constant=reject_constant)
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise InspectionError(f'{label}: invalid JSON: {error}') from error
     if not isinstance(template, dict):
@@ -34,8 +46,8 @@ def load_template(path):
     return parse_template(source, str(path))
 
 
-def walk_resources(template):
-    """Yield resource objects from all inline template levels, including deployments."""
+def walk_resource_entries(template):
+    """Yield (owning template, resource), rejecting unsupported branches."""
     if not isinstance(template, dict):
         raise InspectionError('Template must be an object')
     resources = template.get('resources')
@@ -47,14 +59,20 @@ def walk_resources(template):
         resource_type = resource.get('type')
         if not isinstance(resource_type, str) or not resource_type:
             raise InspectionError(f'Resource at index {index} is missing a string type')
-        yield resource
+        yield template, resource
         if resource_type.lower() == 'microsoft.resources/deployments':
             properties = resource.get('properties')
             if not isinstance(properties, dict) or not isinstance(properties.get('template'), dict):
                 raise InspectionError(
                     f"Deployment {resource.get('name', '<unnamed>')}: inline properties.template required; linked/unresolved templates cannot be inspected"
                 )
-            yield from walk_resources(properties['template'])
+            yield from walk_resource_entries(properties['template'])
+
+
+def walk_resources(template):
+    """Yield resource objects from all inline template levels, including deployments."""
+    for _, resource in walk_resource_entries(template):
+        yield resource
 
 
 def find_resources(template, resource_type):
@@ -64,9 +82,15 @@ def find_resources(template, resource_type):
 
 
 def require_resource(template, resource_type):
-    matches = find_resources(template, resource_type)
+    return require_resource_entry(template, resource_type)[1]
+
+
+def require_resource_entry(template, resource_type):
+    """Locate one resource and its owner after validating the complete traversal."""
+    matches = [(owner, resource) for owner, resource in walk_resource_entries(template)
+               if resource['type'].lower() == resource_type.lower()]
     if len(matches) != 1:
-        names = [resource.get('name', '<unnamed>') for resource in matches]
+        names = [resource.get('name', '<unnamed>') for _, resource in matches]
         raise InspectionError(f'Expected exactly one {resource_type}; found {len(matches)}: {names}')
     return matches[0]
 

@@ -11,9 +11,9 @@ before installation. The Docker runner installs this version during image build.
 
 Azure CLI, Azure account authentication, and a subscription are not required for
 the intended local lint/build workflow. Python 3.12 with standard-library unittest
-is the test-suite reference; no third-party Python packages are required.
-Local lint/build/tests passed in Docker on 2026-10-28 with this toolchain;
-see [Validation](VALIDATION.md).
+is the test-suite reference; no third-party Python packages are required. The
+check runner rejects other Bicep versions before compilation. See
+[Validation](VALIDATION.md) for completed local checks and technical limits.
 
 ## Lint policy
 
@@ -37,6 +37,9 @@ These are heuristic checks, not proof that source or outputs contain no secrets.
 All four are configured published rule IDs; local lint/build accepted the
 configuration with the pinned executable. Do not silently
 disable a rule to accommodate an unexpected diagnostic or compiler mismatch.
+The public-cloud Blob zone's exact Private Link name has a documented,
+declaration-level exception to `no-hardcoded-env-urls`; the rule remains enabled
+at error level for all other declarations.
 
 ## Stable resource API choices
 
@@ -50,6 +53,9 @@ property contracts; they do not establish successful deployment in any region.
 | `Microsoft.Web/serverfarms` | `2024-04-01` | Stable plan contract with Linux `reserved` and SKU/capacity properties; [reference](https://learn.microsoft.com/en-us/azure/templates/microsoft.web/2024-04-01/serverfarms). |
 | `Microsoft.Web/sites` | `2024-04-01` | Same Web API generation, with identity, plan reference, HTTPS, public network access, and main/SCM TLS controls; [reference](https://learn.microsoft.com/en-us/azure/templates/microsoft.web/2024-04-01/sites). |
 | `Microsoft.Storage/storageAccounts` | `2023-05-01` | Stable StorageV2 contract with HTTPS, TLS, public/blob access, shared-key, and default OAuth properties; [reference](https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts). |
+| `Microsoft.Network/virtualNetworks` | `2024-05-01` | VNet and inline subnet contract; see the [module inventories](../infra/modules/README.md). |
+| `Microsoft.Network/privateDnsZones` and child `virtualNetworkLinks` | `2020-06-01` | Private zones and disabled-registration links; see [Networking](NETWORKING.md). |
+| `Microsoft.Network/privateEndpoints` and child `privateDnsZoneGroups` | `2024-05-01` | Endpoint and matching zone-group associations; see [Networking](NETWORKING.md). |
 
 These versions are used by the local modules composed from the entry point.
 Local compilation completed without diagnostics. Provider acceptance, policy,

@@ -1,10 +1,9 @@
 # Security policy
 
 This is a fictional, source-only Azure Bicep example. Nothing has been deployed.
-It is not production-ready. Configured secure defaults are template intent, not
-verified runtime security. Local lint, template compilation, parameter compilation,
-and all 72 tests passed in Docker on 2026-10-28.
-There is no runtime application or customer data in this repository.
+It is not production-ready. The security controls described here are static
+configuration. There is no runtime application or customer data in this
+repository. See [Validation](docs/VALIDATION.md) for completed offline checks.
 
 ## Reporting a vulnerability
 
@@ -28,14 +27,18 @@ remain subject to maintainer review; no service availability is promised.
 
 ## Scope and limitations
 
-Public network access is disabled as static configuration for storage and Web App.
-There are no private endpoints, role assignments, Key Vault, monitoring resources,
-or authorized app-to-storage connectivity. A managed identity alone grants no
-storage permissions. Endpoints remain inaccessible until future networking and
-authorization work; no App Service deployment runtime or code package is included.
+The template disables public network access for the Web App and storage account.
+It declares an inbound Web App private endpoint and a Blob private endpoint in a
+dedicated subnet, with corresponding private DNS zones and DNS zone groups. The
+Web App uses a separate delegated subnet for outbound VNet integration. See
+[Networking](docs/NETWORKING.md).
 
-Template compilation cannot prove policy, SKU availability, global name uniqueness,
-costs, or real deployment. Infrastructure would bill if deployed. No live deployment
-or runtime assessment supports the security claims here. See the
-[Threat model](docs/THREAT_MODEL.md), [Architecture](docs/ARCHITECTURE.md), and
-[Test strategy](docs/TEST_STRATEGY.md) before relying on this example.
+Application workloads, storage role assignments, Key Vault, and monitoring are
+outside the template's scope. A managed identity alone grants no storage
+permissions.
+
+Azure deployment acceptance, private endpoint approval, DNS resolution,
+effective authorization, runtime reachability, and runtime security require
+validation in the target environment. Resources incur costs if deployed. See
+the [Threat model](docs/THREAT_MODEL.md), [Architecture](docs/ARCHITECTURE.md),
+and [Test strategy](docs/TEST_STRATEGY.md).

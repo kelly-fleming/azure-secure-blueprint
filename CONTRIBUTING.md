@@ -1,8 +1,7 @@
 # Contributing
 
 This is a fictional, source-only reference. Nothing has been deployed; no runtime
-application or production-readiness claim is included. Local checks passed in
-Docker on 2026-10-28. The source-only release is validated and ready to publish.
+application or production-readiness claim is included.
 See [Security](SECURITY.md) for limitations and private reporting guidance; do not
 open public issues containing sensitive details.
 
@@ -45,6 +44,16 @@ same validators; require the intended failing field rather than an unrelated
 exception. Do not remove tests or suppress failures to obtain green checks.
 No Azure credentials are required for local checks or CI. Do not add cloud login,
 deployment, or authenticated what-if to the check script or CI workflow.
+
+Use standalone Bicep 0.37.4 with Bash and Python 3.12 or newer, or rebuild the
+[Docker check image](docs/QUICKSTART.md#docker-workflow) and run it with
+--network none. Rebuild after source edits. Existing unittest discovery includes
+the subnet, private DNS, endpoint association, routing and offline address-space
+contracts. When changing these contracts, preserve independent positives and
+mutations for cross-wiring, missing/duplicate resources and unsafe outputs.
+Inspect ARM expression structure without evaluating it or treating static checks
+as evidence of DNS resolution, Azure acceptance, endpoint approval, effective
+authorization or runtime reachability.
 
 See [Validation](docs/VALIDATION.md), [Toolchain](docs/TOOLCHAIN.md), and
 [Test strategy](docs/TEST_STRATEGY.md) for setup, pins, freshness and evidence limits.
