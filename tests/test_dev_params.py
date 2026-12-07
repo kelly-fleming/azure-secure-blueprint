@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import unittest
 
+from address_contract import ADDRESS_PARAMETERS, assert_address_contract
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,11 +16,19 @@ class DevParameterTests(unittest.TestCase):
     def test_binding_and_explicit_interface(self):
         self.assertRegex(self.source, r"(?m)^using\s+'\.\./infra/main\.bicep'\s*$")
         names = re.findall(r'^param\s+(\w+)\s*=', self.source, re.M)
-        expected = {'environment', 'location', 'projectPrefix', 'uniqueSuffix', 'appServicePlanSku', 'tags'}
+        expected = {'environment', 'location', 'projectPrefix', 'uniqueSuffix', 'appServicePlanSku', 'tags', *ADDRESS_PARAMETERS}
         self.assertEqual(set(names), expected)
         self.assertEqual(len(names), len(expected), 'Duplicate parameter assignment')
         for assignment in ("environment = 'dev'", "location = 'eastus'", "appServicePlanSku = 'B1'"):
             self.assertIn('param ' + assignment, self.source)
+
+    def test_explicit_address_literals(self):
+        values = dict(re.findall(r"(?m)^param (\w+) = '([^']+)'$", self.source))
+        self.assertEqual({name: values[name] for name in ADDRESS_PARAMETERS}, {
+            'vnetAddressPrefix': '10.20.0.0/16', 'integrationSubnetPrefix': '10.20.1.0/24',
+            'privateEndpointSubnetPrefix': '10.20.2.0/24',
+        })
+        assert_address_contract(values)
 
     def test_example_names_fit_contract(self):
         prefix = re.search(r"(?m)^param projectPrefix = '([a-z0-9]{2,6})'$", self.source)

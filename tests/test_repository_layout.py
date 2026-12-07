@@ -1,6 +1,7 @@
 """Source-layout checks requiring neither Azure nor generated ARM artifacts."""
 
 from pathlib import Path
+import re
 import unittest
 
 
@@ -30,19 +31,38 @@ class RepositoryLayoutTests(unittest.TestCase):
         source = (ROOT / "infra/main.bicep").read_text(encoding="utf-8")
         self.assertRegex(source, r"(?m)^targetScope\s*=\s*'resourceGroup'\s*$")
 
-    def test_planned_source_files_exist(self):
-        # These assertions become satisfied by the corresponding later tasks.
-        # Missing authored files must not be substituted with generated output.
+    def test_documented_source_files_exist(self):
         for filename in (
             "infra/modules/storage.bicep",
             "infra/modules/app-plan.bicep",
             "infra/modules/web-app.bicep",
+            "infra/modules/network.bicep",
+            "infra/modules/private-dns.bicep",
+            "infra/modules/private-endpoints.bicep",
+            "docs/NETWORKING.md",
             "docs/ARCHITECTURE.md",
             "docs/THREAT_MODEL.md",
             "docs/VALIDATION.md",
         ):
             with self.subTest(filename=filename):
-                self.assertTrue((ROOT / filename).is_file(), f"Missing planned source file: {filename}")
+                self.assertTrue((ROOT / filename).is_file(), f"Missing documented source file: {filename}")
+
+    def test_layout_describes_current_modules_and_local_links(self):
+        path = ROOT / 'docs/REPOSITORY_LAYOUT.md'
+        source = path.read_text(encoding='utf-8')
+        text = ' '.join(source.lower().split())
+        for concept in ('nine', 'six mandatory modules', 'twelve', 'inline',
+                        'dns zone groups', 'source-only', 'no application workload'):
+            self.assertIn(concept, text)
+        targets = re.findall(r'\[[^\]]+\]\(([^)]+)\)', source)
+        for filename in ('storage.bicep', 'app-plan.bicep', 'network.bicep',
+                         'private-dns.bicep', 'web-app.bicep', 'private-endpoints.bicep'):
+            self.assertIn('../infra/modules/' + filename, targets)
+        self.assertIn('NETWORKING.md', targets)
+        for target in targets:
+            if not target.startswith(('https://', 'http://', '#')):
+                with self.subTest(target=target):
+                    self.assertTrue((path.parent / target.split('#', 1)[0]).is_file())
 
     def test_dev_parameters_bind_to_authored_entry_point(self):
         source = (ROOT / "params/dev.bicepparam").read_text(encoding="utf-8")

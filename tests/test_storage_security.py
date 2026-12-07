@@ -2,14 +2,12 @@
 
 from copy import deepcopy
 import json
-from pathlib import Path
 import re
 import unittest
 
-from arm_inspector import InspectionError, load_template, require_property, require_resource, walk_resources
-
-
-ROOT = Path(__file__).resolve().parents[1]
+from artifacts import load_artifact
+from arm_inspector import InspectionError, require_property, require_resource, walk_resources
+from identifier_contract import OUTPUT_OWNERS, MODULE_OUTPUT_PATTERNS, reference_pattern
 
 
 def assert_storage_security(template):
@@ -34,7 +32,7 @@ def assert_storage_security(template):
         resource['properties']['template'] for resource in walk_resources(template)
         if resource['type'].lower() == 'microsoft.resources/deployments'
     ]
-    allowed_names = {'storageId', 'storageName', 'planId', 'planName', 'appId', 'appName', 'principalId'}
+    allowed_names = set(OUTPUT_OWNERS)
     for owner in owners:
         outputs = owner.get('outputs', {})
         if not isinstance(outputs, dict):
@@ -54,26 +52,10 @@ def assert_storage_security(template):
             # A variable/parameter reference could conceal a key retrieval outside
             # the output itself. Accept only the identifier expressions we author.
             value = output['value']
-            module_name = {
-                'storageId': 'storage', 'storageName': 'storage',
-                'planId': 'plan', 'planName': 'plan',
-                'appId': 'web', 'appName': 'web', 'principalId': 'web',
-            }[name]
-            resource_type = {
-                'storage': 'Microsoft.Storage/storageAccounts',
-                'plan': 'Microsoft.Web/serverfarms', 'web': 'Microsoft.Web/sites',
-            }[module_name]
-            safe_patterns = [
-                rf"\[reference\(resourceId\('Microsoft.Resources/deployments', '{module_name}'\), '[^']+'\)\.outputs\.{name}\.value\]",
-            ]
+            module_name = OUTPUT_OWNERS[name]
+            safe_patterns = [reference_pattern(module_name, name), MODULE_OUTPUT_PATTERNS[name]]
             if name.endswith('Name'):
-                safe_patterns.extend([r"\[parameters\('name'\)\]", r'[a-z0-9][a-z0-9-]{0,59}'])
-            elif name.endswith('Id') and name != 'principalId':
-                safe_patterns.append(rf"\[resourceId\('{re.escape(resource_type)}', parameters\('name'\)\)\]")
-            else:
-                safe_patterns.append(
-                    r"\[reference\(resourceId\('Microsoft.Web/sites', parameters\('name'\)\), '[^']+', 'full'\)\.identity\.principalId\]"
-                )
+                safe_patterns.append(r'[a-z0-9][a-z0-9-]{0,59}')
             if not any(re.fullmatch(pattern, value) for pattern in safe_patterns):
                 raise InspectionError(f'outputs.{name}: unrecognized identifier expression may conceal a secret')
 
@@ -101,8 +83,7 @@ def storage_fixture():
 
 class CompiledStorageSecurityTests(unittest.TestCase):
     def test_generated_main_storage_security(self):
-        # load_template fails with fresh-build advice when the artifact is missing.
-        assert_storage_security(load_template(ROOT / 'build/main.json'))
+        assert_storage_security(load_artifact())
 
 
 class StorageSecurityMutationTests(unittest.TestCase):

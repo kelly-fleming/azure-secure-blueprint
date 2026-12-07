@@ -12,6 +12,10 @@ param tags object
 @minLength(1)
 param planId string
 
+@description('Resource ID of the delegated subnet used for outbound VNet integration.')
+@minLength(1)
+param integrationSubnetId string
+
 resource webApp 'Microsoft.Web/sites@2024-04-01' = {
   name: name
   location: location
@@ -22,6 +26,8 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
   }
   properties: {
     serverFarmId: planId
+    virtualNetworkSubnetId: integrationSubnetId
+    vnetRouteAllEnabled: false
     httpsOnly: true
     publicNetworkAccess: 'Disabled'
     siteConfig: {

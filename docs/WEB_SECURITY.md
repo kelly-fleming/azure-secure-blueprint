@@ -2,11 +2,15 @@
 
 `infra/modules/web-app.bicep` defines a resource-group-scoped Linux Web App using
 `Microsoft.Web/sites@2024-04-01`. Inputs are `name`, `location`, nonsecret `tags`,
-and `planId`. The caller supplies the resource ID of a compatible Linux App Service
-Plan in the same region; main composition obtains it from the plan module.
+`planId`, and required `integrationSubnetId`. Both resource-ID parameters have
+`@minLength(1)` and no default. The caller supplies a compatible Linux App Service
+Plan and a delegated integration subnet in the same region as the Web App.
+Main composition obtains these IDs from the plan and network modules.
 The name must follow the main naming contract; decorators bound it to 2-60
-characters. `infra/main.bicep` calls the module with `plan.outputs.planId`,
-establishing the deployment dependency without any storage connection.
+characters. `infra/main.bicep` passes `plan.outputs.planId` and
+`network.outputs.integrationSubnetId`, establishing both deployment dependencies.
+The retained Linux Basic plan supports the template's integration and private
+endpoint design; its SKU choices are described in the [compute guide](COMPUTE.md).
 
 The resource uses `kind: 'app,linux'` with system-assigned managed identity. Fixed
 properties require HTTPS, disable public network access, and set main and SCM
@@ -21,9 +25,25 @@ is configured. No code or artifact deployment and no runtime application are
 included. This is an infrastructure shell, not a functioning application or
 public website. A future workload must make its own explicit runtime choices.
 
-Public endpoints remain inaccessible until future private networking is
-implemented; no private endpoints, DNS, public-access exceptions, or network
-integration are supplied here. No storage connection or RBAC assignment exists.
+`properties.virtualNetworkSubnetId` references `integrationSubnetId` as the
+single outbound VNet integration mechanism. The `app-integration` subnet is
+delegated to `Microsoft.Web/serverFarms`; the Web App remains a managed service
+outside the VNet. `properties.vnetRouteAllEnabled` is explicitly `false`: ordinary
+internet egress is not forced through the VNet. There is no additional
+`sites/networkConfig` resource, DNS override, or application setting for routing.
+
+Inbound private requests use a separate `sites` private endpoint in the
+`private-endpoints` subnet, declared by the endpoint module. Public ingress
+remains disabled; outbound integration does not itself supply inbound access.
+The private DNS zone group associates the endpoint with
+`privatelink.azurewebsites.net`, including app and SCM DNS records without a
+separate SCM endpoint. Private SCM reachability is a client DNS and network
+design consideration, not a claim of exercised SCM access or a deployment
+workflow. See the [networking guide](NETWORKING.md) for normal hostnames, DNS
+ownership, and traffic paths.
+
+The declared outbound Blob network path supplies no application storage
+connection, credentials, or RBAC assignment.
 A managed identity alone grants no storage permissions. Authentication identity,
 network reachability, and authorization are separate requirements.
 
@@ -33,11 +53,12 @@ when the Web App identity exists at deployment; source inspection and template
 compilation cannot supply or verify an actual principal ID. No runtime references
 are treated as verified values by the static assertions.
 
-Nothing has been deployed. These settings describe template intent and do not
+These settings describe source-only template intent and do not
 establish production readiness, effective policy, provider acceptance, or runtime
 security. The associated plan is cost-bearing if deployed. Tests in
 `tests/test_web_security_contract.py` inspect the nested resource in fresh
 `build/main.json` after composition. They require literal values for fixed security
-controls, check plan-reference/output wiring structurally, and fail explicitly
-when the artifact or Web App is missing. Compilation and these contract tests
-passed in Docker on 2026-10-28.
+controls, check plan/subnet references, routing, and output wiring structurally,
+and fail explicitly when the artifact or Web App is missing. This inspection
+does not establish DNS resolution, successful application authentication, SCM
+reachability, or an application-to-storage transaction.

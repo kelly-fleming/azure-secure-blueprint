@@ -16,3 +16,4 @@ credentials.*
 azureProfile.json
 accessTokens.json
 msal_token_cache.*
+/AGENTS.md

@@ -6,7 +6,7 @@ import unittest
 
 from arm_inspector import (
     InspectionError, find_resources, is_expression, load_template, parse_template,
-    require_literal, require_property, require_resource, walk_resources,
+    require_literal, require_property, require_resource, require_resource_entry, walk_resources,
 )
 
 
@@ -43,6 +43,28 @@ class ArmInspectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(InspectionError, 'generate fresh output'):
                 load_template(Path(directory) / 'absent.json')
+
+    def test_ambiguous_and_nonstandard_json_is_rejected(self):
+        for source in ('{"resources": [], "resources": []}',
+                       '{"outputs": {"value": 1, "value": 2}}',
+                       '{"value": NaN}', '{"value": Infinity}', '{"value": -Infinity}'):
+            with self.subTest(source=source), self.assertRaises(InspectionError):
+                parse_template(source)
+        self.assertEqual(parse_template('{"first": {"value": 1}, "second": {"value": 2}}'),
+                         {'first': {'value': 1}, 'second': {'value': 2}})
+
+    def test_resource_owner_and_later_unsupported_branches(self):
+        template = load_template(FIXTURE)
+        owner, resource = require_resource_entry(template, 'example.nested/widgets')
+        self.assertIn(resource, owner['resources'])
+        self.assertIsNot(owner, template)
+        template['resources'].append({
+            'type': 'Microsoft.Resources/deployments', 'name': 'hidden-linked',
+            'properties': {'templateLink': {'uri': 'unused'}},
+        })
+        for find in (require_resource, require_resource_entry):
+            with self.subTest(finder=find.__name__), self.assertRaisesRegex(InspectionError, 'inline'):
+                find(template, 'Example.Direct/widgets')
 
     def test_exact_property_casing(self):
         direct = require_resource(load_template(FIXTURE), 'Example.Direct/widgets')

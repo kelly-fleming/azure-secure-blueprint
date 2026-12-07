@@ -1,21 +1,19 @@
 """Web App template intent assertions; no deployment or runtime verification."""
 
-from pathlib import Path
 import unittest
 
-from arm_inspector import InspectionError, load_template, require_property, require_resource
-
-
-ROOT = Path(__file__).resolve().parents[1]
+from artifacts import load_artifact
+from arm_inspector import InspectionError, require_property, require_resource
 
 
 def assert_web_security(template):
-    """Inspect literal controls and structurally require the module's plan reference."""
+    """Inspect literal controls and the plan/outbound integration references."""
     app = require_resource(template, 'Microsoft.Web/sites')
     expected_fields = {
         ('identity', 'type'): 'SystemAssigned',
         ('properties', 'httpsOnly'): True,
         ('properties', 'publicNetworkAccess'): 'Disabled',
+        ('properties', 'vnetRouteAllEnabled'): False,
         ('properties', 'siteConfig', 'ftpsState'): 'Disabled',
         ('properties', 'siteConfig', 'remoteDebuggingEnabled'): False,
     }
@@ -31,6 +29,9 @@ def assert_web_security(template):
     plan = require_property(app, 'properties', 'serverFarmId', literal=False)
     if plan != "[parameters('planId')]":
         raise InspectionError('properties.serverFarmId: expected module planId parameter reference')
+    subnet = require_property(app, 'properties', 'virtualNetworkSubnetId', literal=False)
+    if subnet != "[parameters('integrationSubnetId')]":
+        raise InspectionError('properties.virtualNetworkSubnetId: expected module integrationSubnetId parameter reference')
     # Effective parent-to-module wiring is the separate composition contract.
     # No principal ID is evaluated or treated as runtime security evidence here.
 
@@ -44,6 +45,8 @@ def web_fixture():
             'identity': {'type': 'SystemAssigned'},
             'properties': {
                 'serverFarmId': "[parameters('planId')]",
+                'virtualNetworkSubnetId': "[parameters('integrationSubnetId')]",
+                'vnetRouteAllEnabled': False,
                 'httpsOnly': True,
                 'publicNetworkAccess': 'Disabled',
                 'siteConfig': {
@@ -58,7 +61,7 @@ def web_fixture():
 class CompiledWebSecurityTests(unittest.TestCase):
     def test_generated_main_web_security(self):
         # Missing artifacts fail with build advice from the shared loader.
-        assert_web_security(load_template(ROOT / 'build/main.json'))
+        assert_web_security(load_artifact())
 
 
 class WebSecurityMutationTests(unittest.TestCase):
@@ -94,6 +97,14 @@ class WebSecurityMutationTests(unittest.TestCase):
         del require_resource(template, 'Microsoft.Web/sites')['properties']['serverFarmId']
         with self.assertRaisesRegex(InspectionError, 'serverFarmId'):
             assert_web_security(template)
+
+    def test_missing_network_properties_are_rejected(self):
+        for field in ('virtualNetworkSubnetId', 'vnetRouteAllEnabled'):
+            with self.subTest(field=field):
+                template = web_fixture()
+                del require_resource(template, 'Microsoft.Web/sites')['properties'][field]
+                with self.assertRaisesRegex(InspectionError, field):
+                    assert_web_security(template)
 
 
 if __name__ == '__main__':
