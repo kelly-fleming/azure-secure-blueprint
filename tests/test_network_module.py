@@ -24,8 +24,15 @@ def validate_example_cidrs(vnet, integration, private_endpoints):
         )
     except ValueError as error:
         raise AssertionError("CIDR syntax or network alignment is invalid") from error
-    if not all(isinstance(net, IPv4Network) and net.is_private for net in (base, outbound, inbound)):
-        raise AssertionError("Example networks must use private IPv4 ranges")
+    rfc1918 = tuple(
+        ip_network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    )
+    if not all(
+        isinstance(net, IPv4Network)
+        and any(net.subnet_of(block) for block in rfc1918)
+        for net in (base, outbound, inbound)
+    ):
+        raise AssertionError("Example networks must use RFC1918 IPv4 ranges")
     if not outbound.subnet_of(base) or not inbound.subnet_of(base):
         raise AssertionError("Both subnets must belong to the VNet")
     if outbound.overlaps(inbound):
