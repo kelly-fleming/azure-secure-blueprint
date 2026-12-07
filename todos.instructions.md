@@ -8,7 +8,7 @@ Note: Existing tests/test_composition_contract.py, test_parameter_contract.py, t
 Operator policy: Coding agents may author code, tests and docs and mark work IMPLEMENTED_UNVERIFIED, but cannot claim that commands ran if not actually executed. Human operator reviews actual CI logs and explicitly approves merge, tag and release.
 
 TASK 001 | Freeze v0.2.0 networking and threat boundaries
-Status: TODO
+Status: IN_PROGRESS
 Depends on: None
 Files: docs/V0.2.0_NETWORKING.md; docs/ARCHITECTURE.md; docs/THREAT_MODEL.md
 Implementation: Specify one resource-group VNet, two subnets with distinct functions, VNet integration outbound, inbound Web App Private Endpoint with sites groupId, Storage Blob Private Endpoint with blob groupId, two private DNS zones and zone groups. Show no public inbound, no app-to-storage permission/RBAC or actual network path verification. Identify regional co-location, DNS dependencies, basic plan compatibility, name constraints and potential spend if deployed.
@@ -16,7 +16,7 @@ Tests: Documentation link and threat-boundary checks; do not make runtime securi
 Acceptance: The architecture graph, CIDRs and trust boundaries are clear, with unsupported v0.3+ services explicitly excluded.
 
 TASK 002 | Validate fictional CIDR and subnet inputs
-Status: TODO
+Status: IN_PROGRESS (independent CIDR tests added; Bicep main/parameter integration pending)
 Depends on: 001
 Files: infra/main.bicep; params/dev.bicepparam; tests/test_dev_params.py; tests/test_parameters.py
 Implementation: Add bounded nonsecret VNet CIDR, integration subnet CIDR and endpoint subnet CIDR parameters with coherent RFC1918 examples (e.g., 10.42.0.0/16; 10.42.1.0/26; 10.42.2.0/27). Source/test checks must detect overlap, non-subnet CIDR, public ranges and malformed inputs using Python ipaddress; document that Bicep type/parameter checks alone cannot prove CIDR relationships at deployment.
@@ -24,7 +24,7 @@ Tests: Positive fixture, overlaps, CIDR outside VNet, public ranges, invalid pre
 Acceptance: No unverified example identifiers, credentials or tenant-specific values in source.
 
 TASK 003 | Author virtual network and delegated subnet module
-Status: TODO
+Status: IN_PROGRESS (standalone Bicep module compiles; main composition and full tests pending)
 Depends on: 002
 Files: infra/modules/network.bicep; infra/main.bicep; tests/test_network_contract.py
 Implementation: Add one Microsoft.Network/virtualNetworks resource and two subnets. Delegate the integration subnet to Microsoft.Web/serverFarms; keep the private endpoint subnet separate with private endpoint network policy posture stated explicitly. Return only VNet and subnet IDs as nonsecret outputs; preserve resource-group scope, location and tags.
