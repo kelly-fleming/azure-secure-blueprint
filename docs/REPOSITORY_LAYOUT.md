@@ -1,7 +1,7 @@
 # Source layout
 
 [infra/main.bicep](../infra/main.bicep) is the resource-group entry point for nine
-nonsecret inputs, six mandatory modules and twelve nonsecret outputs.
+nonsecret inputs, nine mandatory modules, and twelve nonsecret outputs.
 
 | Source | Responsibility |
 | --- | --- |
@@ -11,10 +11,14 @@ nonsecret inputs, six mandatory modules and twelve nonsecret outputs.
 | [private-dns.bicep](../infra/modules/private-dns.bicep) | Blob/Web zones and VNet links. |
 | [web-app.bicep](../infra/modules/web-app.bicep) | Linux Web App, identity, fixed controls and outbound integration. |
 | [private-endpoints.bicep](../infra/modules/private-endpoints.bicep) | Blob/sites endpoints and matching child DNS zone groups. |
+| [key-vault.bicep](../infra/modules/key-vault.bicep) | Dedicated Key Vault, private endpoint, DNS zone, VNet link, and zone group. |
+| [blob-container.bicep](../infra/modules/blob-container.bicep) | Private `app-data` container in the blueprint storage account. |
+| [identity-access.bicep](../infra/modules/identity-access.bicep) | Scoped read roles for the Web App identity. |
 
 The [module guide](../infra/modules/README.md) documents exact interfaces and
 dependency direction; the local modules do not depend on downloaded or generated
 modules. [Networking](NETWORKING.md) explains intended traffic and DNS behavior.
+[Identity and secrets](IDENTITY.md) documents permissions.
 
 [params/dev.bicepparam](../params/dev.bicepparam) binds explicitly to main using
 fictional nonsecret configuration. Authored Bicep and parameter files remain

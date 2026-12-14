@@ -42,10 +42,11 @@ design consideration, not a claim of exercised SCM access or a deployment
 workflow. See the [networking guide](NETWORKING.md) for normal hostnames, DNS
 ownership, and traffic paths.
 
-The declared outbound Blob network path supplies no application storage
-connection, credentials, or RBAC assignment.
-A managed identity alone grants no storage permissions. Authentication identity,
-network reachability, and authorization are separate requirements.
+The outbound paths to Blob and Key Vault provide network reachability in the
+declared design. The composition grants the app identity read access to the
+`app-data` container and dedicated vault through separate RBAC assignments.
+An application storage connection and native Key Vault references are outside
+this template. See [Identity and secrets](IDENTITY.md).
 
 Only nonsecret `appId`, `appName`, and `principalId` are output. A principal ID is
 an identity identifier, not a credential. Its expression is resolved by Azure only

@@ -51,6 +51,9 @@ not count as a successful negative case.
 | Remote debugging enabled | `assert_web_security` | `properties.siteConfig.remoteDebuggingEnabled` |
 | Wrong integration subnet / Route All enabled | `assert_web_security` | `properties.virtualNetworkSubnetId` / `vnetRouteAllEnabled` |
 | Key-returning output | Storage and composition output checks | named output or output inventory |
+| Web App secret settings | `assert_web_security` | application settings or connection strings |
+| Vault trusted-services bypass or public ingress | `assert_key_vault_contract` | `networkAcls.bypass` or `publicNetworkAccess` |
+| Changed role, principal, or assignment scope | `assert_identity_access_contract` | role definition, principal, or scope |
 
 Positive cases require the same validators to accept their independent baselines. Negative coverage does not establish full
 coverage of provider behavior, every secret encoding, or every possible regression.
@@ -66,10 +69,11 @@ parents/dependencies, manual connections/records and unexpected resources.
 
 Routing checks require the integration subnet reference and explicit Route All
 false while preserving disabled public ingress. Composition checks require
-exactly six modules with the intended dependencies,
+exactly nine modules with the intended dependencies,
 interfaces and twelve nonsecret main outputs. Cycles, wrong output references,
-unexpected children/RBAC and secret expressions under allowed names are negative
-controls. The two DNS zone outputs remain internal to the module graph.
+unexpected child resources, extra role assignments, and secret expressions under
+allowed names are negative controls. The DNS zone IDs, vault name, and container
+name remain internal to the module graph.
 
 The shared offline address helper checks both main default literals and compiled
 dev parameter literals. Independent default and alternate layouts cover valid
@@ -92,6 +96,6 @@ declared traffic paths and security boundaries.
 
 Static checks do not prove Azure accepted deployment, effective
 policy/RBAC, actual network isolation, name uniqueness, SKU availability, pricing,
-or production readiness. The reference declares private networking but supplies
-no application workload or storage RBAC permissions. The suite reports contract
-results rather than runtime coverage or performance benchmarks.
+or production readiness. The reference declares private networking and
+resource-scoped RBAC. An application workload and secret values are outside
+the template. The suite reports results for the declared contracts.

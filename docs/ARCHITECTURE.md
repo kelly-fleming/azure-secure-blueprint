@@ -20,19 +20,23 @@ network isolation boundary.
 | [dns](../infra/modules/private-dns.bicep) | Two private DNS zones, each with a VNet link and registration disabled. |
 | [web](../infra/modules/web-app.bicep) | One Linux Web App with system-assigned managed identity, disabled public access, HTTPS/TLS controls, and outbound subnet integration. |
 | [endpoints](../infra/modules/private-endpoints.bicep) | Blob and sites private endpoints on the endpoint subnet, each with a matching child DNS zone group. |
+| [keyVault](../infra/modules/key-vault.bicep) | Standard vault with RBAC, one vault private endpoint, and a matching DNS zone, VNet link, and DNS zone group. |
+| [blobContainer](../infra/modules/blob-container.bicep) | One private `app-data` container in the default Blob service. |
+| [identityAccess](../infra/modules/identity-access.bicep) | One read grant on the vault and one read grant on the container for the Web App's managed identity. |
 
-Main composes these six mandatory modules with shared tags, normalized names,
+Main composes these nine mandatory modules with shared tags, normalized names,
 and a common location for regional resources. DNS zones and links use global
 location. Network receives the three address prefixes; DNS receives its VNet ID.
 Web receives the plan ID and integration subnet ID. Endpoints receive the storage
 ID, app ID, endpoint subnet ID, and both DNS zone IDs. These output references
-establish deployment dependencies without a cycle. Storage and plan are
-independent of the network and Web App deployments.
+establish deployment dependencies without a cycle. Key Vault receives the VNet
+and endpoint subnet IDs. The container depends on storage. Authorization depends
+on the Web App principal, the vault, and the container within the storage account.
 
 Main exports twelve nonsecret identifiers: storage/plan/app names and IDs, the
 identity principal ID, VNet and both subnet IDs, and two private endpoint IDs.
-DNS zone IDs remain internal module outputs. Output declarations are not evidence
-of observed resources; their values resolve during deployment.
+DNS zone IDs, the vault name, and the container name remain internal outputs.
+Output values resolve during deployment.
 
 ## Component and intended request flows
 
@@ -42,7 +46,8 @@ flowchart LR
     subgraph rg["Existing resource group: management scope"]
         plan["Linux Basic plan"]
         app["Web App + managed identity: outside VNet"]
-        storage["StorageV2 Blob service"]
+        storage["StorageV2 / app-data"]
+        vault["Dedicated Key Vault"]
         subgraph vnet["VNet"]
             subgraph integration["app-integration: delegated subnet"]
                 outbound["Outbound integration"]
@@ -50,10 +55,12 @@ flowchart LR
             subgraph endpoints["private-endpoints: separate subnet"]
                 webPE["sites private endpoint"]
                 blobPE["blob private endpoint"]
+                vaultPE["vault private endpoint"]
             end
         end
         webDNS["privatelink.azurewebsites.net"]
         blobDNS["privatelink.blob.core.windows.net"]
+        vaultDNS["privatelink.vaultcore.azure.net"]
     end
     plan -.->|"Hosting association"| app
     client -->|"Intended inbound HTTPS"| webPE
@@ -61,32 +68,37 @@ flowchart LR
     app -->|"Intended outbound private request"| outbound
     outbound --> blobPE
     blobPE -->|"Private Link"| storage
+    outbound --> vaultPE
+    vaultPE -->|"Private Link"| vault
+    app -.->|"Blob Data Reader on app-data"| storage
+    app -.->|"Key Vault Secrets User"| vault
     webDNS -.->|"VNet link: registration false"| vnet
     blobDNS -.->|"VNet link: registration false"| vnet
+    vaultDNS -.->|"VNet link: registration false"| vnet
     webPE -.->|"DNS zone group"| webDNS
     blobPE -.->|"DNS zone group"| blobDNS
+    vaultPE -.->|"DNS zone group"| vaultDNS
 ```
 
 Request arrows describe intended network paths, not successful transactions.
 Hosting, DNS associations, and deployment dependencies are configuration
 relationships. The managed Web App stays outside the VNet; integration is an
 outbound mechanism and the sites endpoint supplies the separate inbound path.
-Both services set `publicNetworkAccess` to `Disabled` with no public-access flag.
+The Web App, storage account, and vault set `publicNetworkAccess` to `Disabled`.
 
 The public-cloud design uses the same region for the VNet and Web App integration.
 Azure-provided DNS and linked private zones support normal service hostnames.
 Each endpoint's zone group associates it with the correct service zone; no
 manual A records are declared. The [networking guide](NETWORKING.md) details
-client DNS, app/SCM records, address defaults, and both request paths.
+client DNS, app/SCM records, address defaults, and request paths.
 
 ## Access and identity boundaries
 
-Network reachability does not grant data-plane authorization. A managed identity
-alone grants no storage permissions. There are no role assignments (RBAC),
-storage credentials, or application settings connecting a workload to storage.
-No runtime application, Blob container, or data-access operation is supplied.
-Hosting and private endpoints do not confer storage permissions or implement
-application authentication.
+Network reachability does not grant data-plane authorization. Two scoped role
+assignments grant the Web App identity secret reads in the dedicated vault and
+blob reads in `app-data`. The vault and container start empty. No runtime
+application, application settings, credentials, or data-access operations are
+supplied. See [Identity and secrets](IDENTITY.md).
 
 The Web App preserves HTTPS-only access, minimum TLS 1.2 for app and SCM,
 disabled FTPS, and disabled remote debugging. Storage retains HTTPS and TLS
@@ -108,7 +120,7 @@ DNS resolution, authorization, global name uniqueness, regional SKU availability
 or runtime security. Private connectivity here is a template design, not measured
 runtime behavior or production assurance.
 
-The App Service Plan, storage, private endpoints, and DNS are cost-bearing
+The App Service Plan, storage, Key Vault, private endpoints, and DNS are cost-bearing
 resources if deployed, including without application traffic. This source-only
 reference supplies no measured cost estimate or live deployment results. The
 [validation guide](VALIDATION.md) describes the offline checking workflow.

@@ -32,6 +32,10 @@ def assert_web_security(template):
     subnet = require_property(app, 'properties', 'virtualNetworkSubnetId', literal=False)
     if subnet != "[parameters('integrationSubnetId')]":
         raise InspectionError('properties.virtualNetworkSubnetId: expected module integrationSubnetId parameter reference')
+    properties = app['properties']
+    for field in ('appSettings', 'connectionStrings'):
+        if field in properties or field in properties['siteConfig']:
+            raise InspectionError(f'properties.{field}: application settings are outside template scope')
     # Effective parent-to-module wiring is the separate composition contract.
     # No principal ID is evaluated or treated as runtime security evidence here.
 
@@ -105,6 +109,17 @@ class WebSecurityMutationTests(unittest.TestCase):
                 del require_resource(template, 'Microsoft.Web/sites')['properties'][field]
                 with self.assertRaisesRegex(InspectionError, field):
                     assert_web_security(template)
+
+    def test_secret_application_settings_are_rejected(self):
+        for field, value in (
+            ('appSettings', '@Microsoft.KeyVault(SecretUri=https://example.vault.azure.net/secrets/example/)'),
+            ('connectionStrings', "[listKeys('fixture', '2023-05-01').keys[0].value]"),
+        ):
+            fixture = web_fixture()
+            app = require_resource(fixture, 'Microsoft.Web/sites')
+            app['properties']['siteConfig'][field] = [{'name': 'example', 'value': value}]
+            with self.subTest(field=field), self.assertRaisesRegex(InspectionError, field):
+                assert_web_security(fixture)
 
 
 if __name__ == '__main__':

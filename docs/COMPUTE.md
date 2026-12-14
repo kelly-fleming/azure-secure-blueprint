@@ -40,8 +40,8 @@ The plan SKU is cost-bearing if provisioned, even without a Web App workload or
 traffic. No runtime workload, application code, or artifact deployment is included
 in this module. A plan's compute capacity does not create a storage connection or
 grant permissions. This source-only design supplies no measured cost or runtime
-security result, and networking does not grant storage RBAC permissions or
-implement application authentication.
+security result. The authorization module grants storage RBAC separately from
+compute and networking. See [Identity and secrets](IDENTITY.md).
 
 `tests/test_compute_contract.py` contains independent nested-template traversal
 and assertions for the resource type/API, Linux settings, Basic SKU parameter

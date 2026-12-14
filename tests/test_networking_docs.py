@@ -17,7 +17,8 @@ class NetworkingDocumentationTests(unittest.TestCase):
     def test_declared_topology_and_default_addresses(self):
         for name in ('app-integration', 'private-endpoints', 'Microsoft.Web/serverFarms',
                      'privateEndpointNetworkPolicies', 'privatelink.blob.core.windows.net',
-                     'privatelink.azurewebsites.net', 'registrationEnabled',
+                     'privatelink.azurewebsites.net', 'privatelink.vaultcore.azure.net',
+                     'registrationEnabled', '/29 or larger',
                      'vnetAddressPrefix', 'integrationSubnetPrefix', 'privateEndpointSubnetPrefix',
                      '10.20.0.0/16', '10.20.1.0/24', '10.20.2.0/24'):
             with self.subTest(concept=name):
@@ -36,8 +37,8 @@ class NetworkingDocumentationTests(unittest.TestCase):
             with self.subTest(concept=concept):
                 self.assertIn(concept, self.text)
         self.assertRegex(self.text, r'network access.{0,60}does not grant.{0,40}authorization')
-        self.assertRegex(self.text, r'no storage rbac role assignments')
-        self.assertRegex(self.text, r'identity alone.{0,40}no storage permissions')
+        self.assertIn('scoped role assignments', self.text)
+        self.assertIn('`app-data` blob container', self.text)
         self.assertRegex(self.text, r'no application workload')
         self.assertRegex(self.text, r'without a separate scm endpoint')
         self.assertRegex(self.text, r'bicep decorators do not enforce.{0,40}address arithmetic')

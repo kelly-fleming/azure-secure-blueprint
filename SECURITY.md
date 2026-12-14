@@ -27,15 +27,18 @@ remain subject to maintainer review; no service availability is promised.
 
 ## Scope and limitations
 
-The template disables public network access for the Web App and storage account.
-It declares an inbound Web App private endpoint and a Blob private endpoint in a
-dedicated subnet, with corresponding private DNS zones and DNS zone groups. The
-Web App uses a separate delegated subnet for outbound VNet integration. See
+The template disables public network access for the Web App, storage account,
+and Key Vault. It declares the inbound Web App private endpoint, Blob private
+endpoint, and vault private endpoint in a dedicated subnet, with corresponding
+private DNS zones and DNS zone groups. The Web App uses a separate delegated
+subnet for outbound VNet integration. See
 [Networking](docs/NETWORKING.md).
 
-Application workloads, storage role assignments, Key Vault, and monitoring are
-outside the template's scope. A managed identity alone grants no storage
-permissions.
+Azure RBAC grants the Web App identity Key Vault Secrets User on its dedicated
+vault and Storage Blob Data Reader on the `app-data` container. The vault uses
+soft delete, purge protection, and no trusted-service bypass. Application
+workloads, secret values, and monitoring are outside the template's scope. See
+[Identity and secrets](docs/IDENTITY.md).
 
 Azure deployment acceptance, private endpoint approval, DNS resolution,
 effective authorization, runtime reachability, and runtime security require

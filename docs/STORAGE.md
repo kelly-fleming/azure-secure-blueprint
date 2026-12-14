@@ -22,7 +22,8 @@ than exposing access-control overrides:
 The selected API documents these properties in the Microsoft
 [storage account reference](https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts).
 Encryption at rest uses Azure-managed keys by default; this module relies on that
-platform default and does not configure customer-managed keys or Key Vault.
+platform default. The blueprint vault serves application secrets. Storage
+customer-managed keys are outside this template.
 
 ## Blob private network path
 
@@ -48,13 +49,11 @@ those other storage services.
 
 ## Authorization and workload scope
 
-Network reachability does not grant data-plane authorization. No storage RBAC
-role assignments, Blob container, application settings, credentials, or workload
-are supplied. An App Service managed identity alone grants no storage permissions;
-the Web App's identity is an identity declaration, not a storage role assignment.
-There is no configured application storage connection or demonstrated data-access
-transaction. Storage identity/data authorization remains separate from the
-declared private network path.
+Network reachability does not grant data-plane authorization. A separate module
+declares the private `app-data` Blob container. One Storage Blob Data Reader
+role assignment grants the Web App identity read and list access at container
+scope. Application settings, credentials, and workload code are outside the
+template. See [Identity and secrets](IDENTITY.md).
 
 Outputs are only `storageId` and `storageName`, both nonsecret resource identifiers.
 The module never retrieves account keys, connection strings, or SAS tokens.

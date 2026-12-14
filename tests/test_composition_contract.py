@@ -1,4 +1,4 @@
-"""Exact six-module ARM graph, identifier and association contracts."""
+"""Exact ARM module graph, identifier and association contracts."""
 
 from copy import deepcopy
 from pathlib import Path
@@ -8,6 +8,11 @@ import unittest
 from arm_inspector import InspectionError, walk_resources
 from artifacts import load_artifact, module_template
 from identifier_contract import MAIN_OUTPUTS, OUTPUT_OWNERS, MODULE_OUTPUT_PATTERNS, reference_pattern
+from test_identity_contract import (
+    ASSIGNMENT, CONTAINER, VAULT,
+    assert_blob_container_contract, assert_identity_access_contract, assert_key_vault_contract,
+    blob_container_fixture, identity_access_fixture, key_vault_fixture,
+)
 from test_network_contract import assert_network_contract, network_fixture
 from test_private_dns_contract import assert_private_dns_contract, private_dns_fixture
 from test_private_endpoint_contract import assert_private_endpoint_contract, private_endpoint_fixture
@@ -17,10 +22,11 @@ SINGLE_TYPES = {
     'storage': 'Microsoft.Storage/storageAccounts',
     'plan': 'Microsoft.Web/serverfarms', 'web': 'Microsoft.Web/sites',
 }
-MODULES = {'storage', 'plan', 'network', 'dns', 'web', 'endpoints'}
 DEPENDENCIES = {
     'storage': set(), 'plan': set(), 'network': set(), 'dns': {'network'},
     'web': {'plan', 'network'}, 'endpoints': {'network', 'storage', 'web', 'dns'},
+    'keyVault': {'network'}, 'blobContainer': {'storage'},
+    'identityAccess': {'web', 'keyVault', 'storage', 'blobContainer'},
 }
 # Expressions supplied directly from the entry-point interface or normalized names.
 DIRECT_INPUTS = {
@@ -30,6 +36,8 @@ DIRECT_INPUTS = {
     'dns': {'tags': "[parameters('tags')]"},
     'web': {'name': "[variables('webAppName')]", 'location': "[parameters('location')]", 'tags': "[parameters('tags')]"},
     'endpoints': {'location': "[parameters('location')]", 'tags': "[parameters('tags')]", 'blobEndpointName': "[variables('blobEndpointName')]", 'webEndpointName': "[variables('webEndpointName')]"},
+    'keyVault': {'name': "[variables('keyVaultName')]", 'location': "[parameters('location')]", 'tags': "[parameters('tags')]"},
+    'blobContainer': {}, 'identityAccess': {},
 }
 REFERENCE_INPUTS = {
     'storage': {}, 'plan': {}, 'network': {},
@@ -40,6 +48,13 @@ REFERENCE_INPUTS = {
         'storageId': ('storage', 'storageId'), 'appId': ('web', 'appId'),
         'blobPrivateDnsZoneId': ('dns', 'blobPrivateDnsZoneId'),
         'webPrivateDnsZoneId': ('dns', 'webPrivateDnsZoneId'),
+    },
+    'keyVault': {'vnetId': ('network', 'vnetId'),
+                 'privateEndpointSubnetId': ('network', 'privateEndpointSubnetId')},
+    'blobContainer': {'storageName': ('storage', 'storageName')},
+    'identityAccess': {
+        'principalId': ('web', 'principalId'), 'vaultName': ('keyVault', 'vaultName'),
+        'storageName': ('storage', 'storageName'), 'containerName': ('blobContainer', 'containerName'),
     },
 }
 
@@ -71,15 +86,19 @@ def assert_composition_contract(template):
         'Microsoft.Resources/deployments', 'Microsoft.Network/virtualNetworks',
         'Microsoft.Network/privateDnsZones', 'Microsoft.Network/privateDnsZones/virtualNetworkLinks',
         'Microsoft.Network/privateEndpoints', 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups',
+        VAULT, CONTAINER, ASSIGNMENT,
     }
     for resource in walk_resources(template):
         require(resource['type'] in allowed, f"Unexpected resource type {resource['type']}")
         require('resources' not in resource, 'Unexpected child resources outside exact module contracts')
     top = template['resources']
-    require(len(top) == 6 and all(r['type'] == 'Microsoft.Resources/deployments' for r in top),
-            'Expected exactly six module deployments')
+    require(len(top) == len(DEPENDENCIES) and all(r['type'] == 'Microsoft.Resources/deployments' for r in top),
+            'Expected exactly nine module deployments')
     modules = {r.get('name'): r for r in top}
-    require(set(modules) == MODULES, 'Expected storage, plan, network, dns, web and endpoints')
+    require(set(modules) == set(DEPENDENCIES), 'Unexpected or missing module deployment')
+    require(template.get('variables', {}).get('keyVaultName') ==
+            "[format('kv{0}{1}{2}', variables('normalizedPrefix'), parameters('environment'), variables('normalizedSuffix'))]",
+            'keyVaultName: fixed alphabetic prefix and normalized resource-name components')
     for name, deployment in modules.items():
         require('scope' not in deployment and 'subscriptionId' not in deployment and
                 'resourceGroup' not in deployment and 'condition' not in deployment and
@@ -125,16 +144,22 @@ def assert_composition_contract(template):
     assert_network_contract(module_template(template, 'network'))
     assert_private_dns_contract(module_template(template, 'dns'))
     assert_private_endpoint_contract(module_template(template, 'endpoints'))
+    assert_key_vault_contract(module_template(template, 'keyVault'))
+    assert_blob_container_contract(module_template(template, 'blobContainer'))
+    assert_identity_access_contract(module_template(template, 'identityAccess'))
     assert_outputs(template, MAIN_OUTPUTS, main=True)
 
 
 def composition_fixture():
     """Independent graph and module fixtures; never consume generated ARM."""
     template = {'$schema': 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#',
+                'variables': {'keyVaultName': "[format('kv{0}{1}{2}', variables('normalizedPrefix'), parameters('environment'), variables('normalizedSuffix'))]"},
                 'resources': [], 'outputs': {}}
     nested_templates = {
         'network': network_fixture(), 'dns': private_dns_fixture(),
         'endpoints': private_endpoint_fixture(),
+        'keyVault': key_vault_fixture(), 'blobContainer': blob_container_fixture(),
+        'identityAccess': identity_access_fixture(),
     }
     for name, kind, id_output, name_output in (
         ('storage', 'Microsoft.Storage/storageAccounts', 'storageId', 'storageName'),
@@ -168,6 +193,13 @@ def composition_fixture():
                       'storageId': ('storage', 'storageId'), 'appId': ('web', 'appId'),
                       'blobPrivateDnsZoneId': ('dns', 'blobPrivateDnsZoneId'),
                       'webPrivateDnsZoneId': ('dns', 'webPrivateDnsZoneId')},
+        'keyVault': {'vnetId': ('network', 'vnetId'),
+                     'privateEndpointSubnetId': ('network', 'privateEndpointSubnetId')},
+        'blobContainer': {'storageName': ('storage', 'storageName')},
+        'identityAccess': {
+            'principalId': ('web', 'principalId'), 'vaultName': ('keyVault', 'vaultName'),
+            'storageName': ('storage', 'storageName'), 'containerName': ('blobContainer', 'containerName'),
+        },
     }
     direct = {
         'storage': {'name': "[variables('storageAccountName')]", 'location': "[parameters('location')]", 'tags': "[parameters('tags')]"},
@@ -176,8 +208,10 @@ def composition_fixture():
         'dns': {'tags': "[parameters('tags')]"},
         'web': {'name': "[variables('webAppName')]", 'location': "[parameters('location')]", 'tags': "[parameters('tags')]"},
         'endpoints': {'location': "[parameters('location')]", 'tags': "[parameters('tags')]", 'blobEndpointName': "[variables('blobEndpointName')]", 'webEndpointName': "[variables('webEndpointName')]"},
+        'keyVault': {'name': "[variables('keyVaultName')]", 'location': "[parameters('location')]", 'tags': "[parameters('tags')]"},
+        'blobContainer': {}, 'identityAccess': {},
     }
-    for name in ('storage', 'plan', 'network', 'dns', 'web', 'endpoints'):
+    for name in ('storage', 'plan', 'network', 'dns', 'web', 'endpoints', 'keyVault', 'blobContainer', 'identityAccess'):
         parameters = {key: {'value': value} for key, value in direct[name].items()}
         for parameter, (source, output) in edges[name].items():
             parameters[parameter] = {'value': f"[reference(resourceId('Microsoft.Resources/deployments', '{source}'), '2022-09-01').outputs.{output}.value]"}
@@ -186,8 +220,8 @@ def composition_fixture():
             'dependsOn': [f"[resourceId('Microsoft.Resources/deployments', '{source}')]" for source in sorted({edge[0] for edge in edges[name].values()})],
             'properties': {'mode': 'Incremental', 'parameters': parameters, 'template': nested_templates[name]},
         })
-        for output in nested_templates[name]['outputs']:
-            if name != 'dns':
+        for output in nested_templates[name].get('outputs', {}):
+            if name in {'storage', 'plan', 'web', 'network', 'endpoints'}:
                 template['outputs'][output] = {'type': 'string', 'value': f"[reference(resourceId('Microsoft.Resources/deployments', '{name}'), '2022-09-01').outputs.{output}.value]"}
     return template
 
@@ -205,6 +239,8 @@ class SourceScopeTests(unittest.TestCase):
             'storage': './modules/storage.bicep', 'plan': './modules/app-plan.bicep',
             'network': './modules/network.bicep', 'dns': './modules/private-dns.bicep',
             'web': './modules/web-app.bicep', 'endpoints': './modules/private-endpoints.bicep',
+            'keyVault': './modules/key-vault.bicep', 'blobContainer': './modules/blob-container.bicep',
+            'identityAccess': './modules/identity-access.bicep',
         })
         for module, edges in REFERENCE_INPUTS.items():
             body = source.split(f'module {module} ', 1)[1].split('\n}', 1)[0]
@@ -222,19 +258,43 @@ class CompositionBoundaryMutationTests(unittest.TestCase):
         template = composition_fixture()
         template['resources'][0]['properties']['template']['resources'].append(
             {'type': 'Microsoft.Authorization/roleAssignments', 'name': 'extra-role'})
-        with self.assertRaisesRegex(InspectionError, 'Unexpected resource type Microsoft.Authorization/roleAssignments'):
+        with self.assertRaisesRegex(InspectionError, 'storage: exact single-resource inventory'):
             assert_composition_contract(template)
 
     def test_secret_output_is_rejected(self):
-        for module in (None, 'storage', 'plan', 'web', 'network', 'dns', 'endpoints'):
-            for allowed in (False, True):
+        for module in (None, *DEPENDENCIES):
+            for allowed in ((False,) if module == 'identityAccess' else (False, True)):
                 with self.subTest(module=module, allowed_name=allowed):
                     template = composition_fixture()
                     owner = template if module is None else module_template(template, module)
-                    name = next(iter(owner['outputs'])) if allowed else 'accountKey'
-                    owner['outputs'][name] = {'type': 'string', 'value': "[listKeys('fixture', '2023-05-01').keys[0].value]"}
+                    outputs = owner.setdefault('outputs', {})
+                    name = next(iter(outputs)) if allowed else 'accountKey'
+                    outputs[name] = {'type': 'string', 'value': "[listKeys('fixture', '2023-05-01').keys[0].value]"}
                     with self.assertRaisesRegex(InspectionError, 'outputs'):
                         assert_composition_contract(template)
+
+    def test_identity_access_waits_for_the_expected_principal_and_targets(self):
+        for field, incorrect in (
+            ('principalId', 'appId'), ('vaultName', 'storageName'),
+            ('storageName', 'vaultName'), ('containerName', 'storageName'),
+        ):
+            template = composition_fixture()
+            access = next(r for r in template['resources'] if r['name'] == 'identityAccess')
+            params = access['properties']['parameters']
+            if incorrect == 'appId':
+                params[field]['value'] = params[field]['value'].replace('.principalId.', '.appId.')
+            else:
+                params[field] = params[incorrect]
+            with self.subTest(field=field), self.assertRaisesRegex(
+                InspectionError, rf'identityAccess\.{field}: wrong module output reference',
+            ):
+                assert_composition_contract(template)
+
+        template = composition_fixture()
+        access = next(r for r in template['resources'] if r['name'] == 'identityAccess')
+        access['dependsOn'].remove("[resourceId('Microsoft.Resources/deployments', 'blobContainer')]")
+        with self.assertRaisesRegex(InspectionError, 'identityAccess: exact acyclic module dependencies'):
+            assert_composition_contract(template)
 
     def test_graph_mutations(self):
         def reject(label, change):

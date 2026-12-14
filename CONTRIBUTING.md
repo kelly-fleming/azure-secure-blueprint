@@ -48,8 +48,9 @@ deployment, or authenticated what-if to the check script or CI workflow.
 Use standalone Bicep 0.37.4 with Bash and Python 3.12 or newer, or rebuild the
 [Docker check image](docs/QUICKSTART.md#docker-workflow) and run it with
 --network none. Rebuild after source edits. Existing unittest discovery includes
-the subnet, private DNS, endpoint association, routing and offline address-space
-contracts. When changing these contracts, preserve independent positives and
+the subnet, private DNS, endpoint association, routing, offline address-space,
+vault security, container, and role assignment contracts. When changing these
+contracts, preserve independent positives and
 mutations for cross-wiring, missing/duplicate resources and unsafe outputs.
 Inspect ARM expression structure without evaluating it or treating static checks
 as evidence of DNS resolution, Azure acceptance, endpoint approval, effective
