@@ -1,7 +1,6 @@
 # Azure Secure Blueprint
 
 [![CI](https://github.com/kelly-fleming/azure-secure-blueprint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kelly-fleming/azure-secure-blueprint/actions/workflows/ci.yml)
-
 [![Release](https://img.shields.io/github/v/release/kelly-fleming/azure-secure-blueprint)](https://github.com/kelly-fleming/azure-secure-blueprint/releases/latest)
 
 See the [changelog](CHANGELOG.md) for version history and technical changes.
