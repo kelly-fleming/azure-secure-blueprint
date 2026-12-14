@@ -39,6 +39,10 @@ class RepositoryLayoutTests(unittest.TestCase):
             "infra/modules/network.bicep",
             "infra/modules/private-dns.bicep",
             "infra/modules/private-endpoints.bicep",
+            "infra/modules/key-vault.bicep",
+            "infra/modules/blob-container.bicep",
+            "infra/modules/identity-access.bicep",
+            "docs/IDENTITY.md",
             "docs/NETWORKING.md",
             "docs/ARCHITECTURE.md",
             "docs/THREAT_MODEL.md",
@@ -51,12 +55,13 @@ class RepositoryLayoutTests(unittest.TestCase):
         path = ROOT / 'docs/REPOSITORY_LAYOUT.md'
         source = path.read_text(encoding='utf-8')
         text = ' '.join(source.lower().split())
-        for concept in ('nine', 'six mandatory modules', 'twelve', 'inline',
+        for concept in ('nine', 'nine mandatory modules', 'twelve', 'inline',
                         'dns zone groups', 'source-only', 'no application workload'):
             self.assertIn(concept, text)
         targets = re.findall(r'\[[^\]]+\]\(([^)]+)\)', source)
         for filename in ('storage.bicep', 'app-plan.bicep', 'network.bicep',
-                         'private-dns.bicep', 'web-app.bicep', 'private-endpoints.bicep'):
+                         'private-dns.bicep', 'web-app.bicep', 'private-endpoints.bicep',
+                         'key-vault.bicep', 'blob-container.bicep', 'identity-access.bicep'):
             self.assertIn('../infra/modules/' + filename, targets)
         self.assertIn('NETWORKING.md', targets)
         for target in targets:

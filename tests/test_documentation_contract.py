@@ -30,8 +30,9 @@ class DocumentationContractTests(unittest.TestCase):
                         'private endpoint', 'dns zone group', 'vnet link'):
             self.assertIn(concept, architecture)
         self.assertNotRegex(architecture, r'endpoints remain inaccessible until private networking is implemented|no private endpoints')
-        self.assertIn("a managed identity alone grants no storage permissions", architecture)
-        self.assertIn("there are no role assignments", architecture)
+        self.assertIn("two scoped role assignments", architecture)
+        self.assertIn("blob reads in `app-data`", architecture)
+        self.assertIn("secret reads in the dedicated vault", architecture)
         self.assertIn("no runtime application", architecture)
 
     def test_scope_diagram_and_cost_caveat_are_present(self):
@@ -40,6 +41,7 @@ class DocumentationContractTests(unittest.TestCase):
         self.assertIn('```mermaid', architecture)
         self.assertIn('privatelink.azurewebsites.net', architecture)
         self.assertIn('privatelink.blob.core.windows.net', architecture)
+        self.assertIn('privatelink.vaultcore.azure.net', architecture)
         self.assertRegex(architecture, r'network reachability does not grant.{0,40}authorization')
         self.assertIn("cost-bearing resources if deployed", architecture)
 

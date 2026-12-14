@@ -1,9 +1,10 @@
 # Private networking
 
 Azure Secure Blueprint is a source-only networking reference for Azure public
-cloud. The resource-group template composes a VNet, two separate subnets, Blob
-and Web App private endpoints, and private DNS associations. It declares intended
-network paths; it does not provide measured connectivity or runtime assurance.
+cloud. The resource-group template composes a VNet, two separate subnets, private
+endpoints for Blob, Web App, and Key Vault, and their private DNS associations.
+It declares intended network paths. It does not provide measured connectivity
+or runtime assurance.
 
 ## Subnets and address inputs
 
@@ -18,11 +19,14 @@ The VNet owns exactly two inline subnets. Only `app-integration` delegates to
 and explicitly sets `privateEndpointNetworkPolicies` to `Disabled`.
 
 The offline example checks require canonical RFC1918 IPv4 networks, subnet
-containment within the VNet, nonoverlapping subnets, and an integration subnet of
-/24 or larger as a conservative capacity choice. Bicep decorators do not enforce
-this address arithmetic. Choose address ranges appropriate to the intended
-network environment. See the [parameter guide](PARAMETERS.md) for the remaining
-entry-point inputs and naming conventions.
+containment within the VNet, nonoverlapping subnets, an integration subnet of
+/24 or larger, and an endpoint subnet of /29 or larger. A /29 subnet has
+three addresses available after Azure reserves five. Use a larger subnet if
+you need spare addresses or additional endpoints. See the
+[Azure Virtual Network FAQ](https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq).
+
+Bicep decorators do not enforce CIDR address arithmetic. See the
+[parameter guide](PARAMETERS.md) for the entry-point inputs and naming conventions.
 
 ## Two distinct traffic paths
 
@@ -42,6 +46,7 @@ flowchart LR
         subgraph endpoints["private-endpoints: separate subnet"]
             webPE["Web App endpoint: sites"]
             blobPE["Storage endpoint: blob"]
+            vaultPE["Key Vault endpoint: vault"]
         end
     end
     client -->|"Inbound HTTPS via private network"| webPE
@@ -49,19 +54,22 @@ flowchart LR
     app -->|"Outbound private destination"| outbound
     outbound --> blobPE
     blobPE -->|"Private Link"| storage
-    dns["Blob and Web private DNS zones"] -.->|"VNet links: registration disabled"| vnet
+    outbound --> vaultPE
+    vaultPE -->|"Private Link"| vault["Dedicated Key Vault"]
+    dns["Blob, Web, and Vault private DNS zones"] -.->|"VNet links: registration disabled"| vnet
     webPE -.->|"Zone group"| dns
     blobPE -.->|"Zone group"| dns
+    vaultPE -.->|"Zone group"| dns
 ```
 
 Inbound client requests use the `sites` private endpoint targeting the Web App.
 Outbound application requests to Blob use the delegated integration subnet and
-the storage account's `blob` private endpoint. VNet integration does not provide
-inbound private access; the sites endpoint does not carry outbound application
-traffic. Microsoft describes this separation in its
+the storage account's `blob` private endpoint. The intended outbound Key Vault
+path uses the `vault` endpoint in the same endpoint subnet. VNet integration
+handles outbound access. The sites endpoint handles inbound access. See
 [App Service VNet integration overview](https://learn.microsoft.com/en-us/azure/app-service/overview-vnet-integration).
 
-Both services explicitly set `publicNetworkAccess` to `Disabled`. Private
+All three services explicitly set `publicNetworkAccess` to `Disabled`. Private
 endpoints alone are not the public-access restriction. Private clients need a
 network path to the endpoint subnet and the intended DNS resolution; this
 template does not provision a client or a hybrid access path.
@@ -69,7 +77,8 @@ template does not provision a client or a hybrid access path.
 ## DNS ownership and normal service names
 
 The DNS module declares `privatelink.blob.core.windows.net` and
-`privatelink.azurewebsites.net`. Each zone has one VNet link with
+`privatelink.azurewebsites.net`. The vault module declares
+`privatelink.vaultcore.azure.net`. Each zone has one VNet link with
 `registrationEnabled: false`, referencing the same VNet ID. Azure-provided DNS
 remains in place; the template adds no custom DNS server settings.
 
@@ -83,7 +92,8 @@ the inbound endpoint and app/SCM DNS behavior in
 [App Service private endpoints](https://learn.microsoft.com/en-us/azure/app-service/overview-private-endpoint).
 
 Clients use the normal service hostnames, such as
-`<app-name>.azurewebsites.net` and `<account-name>.blob.core.windows.net`, so DNS
+`<app-name>.azurewebsites.net`, `<account-name>.blob.core.windows.net`, and
+`<vault-name>.vault.azure.net`, so DNS
 can follow the service's Private Link alias to a private address through the
 linked zones. Do not substitute an IP address or a privatelink hostname as the
 application URL. The storage endpoint targets only Blob; File, Queue, Table,
@@ -93,13 +103,12 @@ normal storage hostname use and separate service endpoints in
 
 ## Authorization and egress boundaries
 
-Network access does not grant data-plane authorization. The Web App declares a
-managed identity, but no storage RBAC role assignments; a managed identity alone
-grants no storage permissions. There is no application workload, container,
-application settings, or credentials establishing an app-to-storage transaction.
-Shared Key and blob public access remain disabled. See the
-[storage guide](STORAGE.md) and [Web App security guide](WEB_SECURITY.md) for the
-resource controls and identity scope.
+Network access does not grant data-plane authorization. Scoped role assignments
+grant the Web App identity read access to the dedicated vault and the
+`app-data` Blob container. There is no application workload, application
+settings, native Key Vault reference, or provisioned secret. Shared Key and blob
+public access remain disabled. See [Identity and secrets](IDENTITY.md),
+[Storage](STORAGE.md), and [Web security](WEB_SECURITY.md).
 
 `vnetRouteAllEnabled` is explicitly `false` (Route All is false). Private
 destinations use integration, while ordinary outbound internet traffic is not
@@ -112,5 +121,6 @@ resolution, endpoint approval, successful authorization, or runtime reachability
 
 The implementation is in the [network module](../infra/modules/network.bicep),
 [DNS module](../infra/modules/private-dns.bicep),
-[endpoint module](../infra/modules/private-endpoints.bicep), and
+[endpoint module](../infra/modules/private-endpoints.bicep),
+[vault module](../infra/modules/key-vault.bicep), and
 [main composition](../infra/main.bicep).

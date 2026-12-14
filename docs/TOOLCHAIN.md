@@ -37,9 +37,9 @@ These are heuristic checks, not proof that source or outputs contain no secrets.
 All four are configured published rule IDs; local lint/build accepted the
 configuration with the pinned executable. Do not silently
 disable a rule to accommodate an unexpected diagnostic or compiler mismatch.
-The public-cloud Blob zone's exact Private Link name has a documented,
-declaration-level exception to `no-hardcoded-env-urls`; the rule remains enabled
-at error level for all other declarations.
+The exact public-cloud Private Link names for Blob and Key Vault have documented
+declaration-level exceptions to `no-hardcoded-env-urls`. The rule stays at error
+level for the rest of the source.
 
 ## Stable resource API choices
 
@@ -56,6 +56,9 @@ property contracts; they do not establish successful deployment in any region.
 | `Microsoft.Network/virtualNetworks` | `2024-05-01` | VNet and inline subnet contract; see the [module inventories](../infra/modules/README.md). |
 | `Microsoft.Network/privateDnsZones` and child `virtualNetworkLinks` | `2020-06-01` | Private zones and disabled-registration links; see [Networking](NETWORKING.md). |
 | `Microsoft.Network/privateEndpoints` and child `privateDnsZoneGroups` | `2024-05-01` | Endpoint and matching zone-group associations; see [Networking](NETWORKING.md). |
+| `Microsoft.KeyVault/vaults` | `2023-07-01` | Standard vault, network ACLs, RBAC, and recovery controls. [Vault resource reference](https://learn.microsoft.com/en-us/azure/templates/microsoft.keyvault/2023-07-01/vaults) |
+| `Microsoft.Storage/storageAccounts/blobServices/containers` | `2023-05-01` | Private Blob container using the same API generation as storage. [Container resource reference](https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts/blobservices/containers) |
+| `Microsoft.Authorization/roleAssignments` and `roleDefinitions` | `2022-04-01` | Resource-scoped role assignments and built-in role references. [Azure RBAC reference](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/scenarios-rbac) |
 
 These versions are used by the local modules composed from the entry point.
 Local compilation completed without diagnostics. Provider acceptance, policy,

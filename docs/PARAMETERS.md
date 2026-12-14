@@ -1,7 +1,7 @@
 # Nonsecret parameters and naming contracts
 
 Azure Secure Blueprint's [entry point](../infra/main.bicep) targets an existing
-resource group and composes six mandatory local modules. This source-only
+resource group and composes nine mandatory local modules. This source-only
 interface describes configuration; it does not establish deployed resources.
 
 | Parameter | Type and default | Contract |
@@ -21,8 +21,8 @@ interface describes configuration; it does not establish deployed resources.
 Actual Bicep decorators constrain environment to dev, SKU to B1/B2/B3, prefix
 length to 2-6 and suffix length to 6-12. No Bicep decorator enforces CIDR arithmetic.
 The offline Python example checks require canonical RFC1918 IPv4 address spaces,
-subnet containment in the VNet, pairwise nonoverlap of the two subnets, and an
-integration subnet /24 or larger as a conservative capacity choice. These checks
+subnet containment in the VNet, pairwise nonoverlap of the two subnets, an
+integration subnet /24 or larger, and an endpoint subnet /29 or larger. These checks
 apply to the example and main defaults, not every arbitrary deployment input.
 External network overlap, future capacity and Azure acceptance remain separate
 considerations. See [Networking](NETWORKING.md) for subnet roles and DNS behavior.
@@ -45,21 +45,26 @@ With p and s the normalized prefix and suffix, and environment restricted to dev
 | VNet | p-dev-vnet-s | 18-28 | demo-dev-vnet-sample01 |
 | Blob endpoint | p-dev-blob-pe-s | 21-31 | demo-dev-blob-pe-sample01 |
 | Web endpoint | p-dev-web-pe-s | 20-30 | demo-dev-web-pe-sample01 |
+| Key Vault | kv + p + environment + s | 13-23 | kvdemodevsample01 |
+| Vault endpoint | vault name + -pe | 16-26 | kvdemodevsample01-pe |
+| Blob container | app-data | 8 | app-data |
 
 Storage names stay within 3-24 lowercase ASCII alphanumerics; plan and Web App
 names use the narrower alphanumeric/hyphen subset within their module length
-bounds. The fictional suffix reserves no name. Storage and Web App names require
-global uniqueness. No private resource identifiers belong in the example.
+bounds. The vault begins with letters and uses the same normalized alphanumeric
+input parts. Storage, Web App, and Key Vault names require global uniqueness.
+No private resource identifiers belong in the example.
 
 ## Mandatory composition and main outputs
 
 Network receives all three address prefixes. DNS receives network.vnetId; Web
 receives plan.planId and network.integrationSubnetId. Endpoints receive
 network.privateEndpointSubnetId, storage.storageId, web.appId and both DNS zone
-IDs. Module output references establish dependencies; there are no optional
-network flags or public-access overrides. Both Web App and storage fix
-publicNetworkAccess to Disabled. Networking grants no RBAC permissions and
-supplies no workload, credentials or application connection settings.
+IDs. Key Vault uses the same VNet and endpoint subnet. The container uses the
+composed storage account, and the authorization module receives its name, the
+vault name, and the Web App principal ID from module outputs. Public network
+access is fixed to Disabled for the Web App, storage account, and vault.
+See [Identity and secrets](IDENTITY.md).
 
 | Main output | Owning module |
 | --- | --- |
@@ -80,7 +85,8 @@ All twelve outputs are nonsecret strings from their owning module outputs.
 principalId identifies the managed identity; it is not a credential. Values
 resolve during deployment and are not observed runtime evidence.
 blobPrivateDnsZoneId and webPrivateDnsZoneId are internal DNS module outputs,
-not main outputs. The [module guide](../infra/modules/README.md) lists exact
+and vaultName and containerName are internal authorization inputs. The
+[module guide](../infra/modules/README.md) lists exact
 interfaces and resources. See [Compute](COMPUTE.md), [Storage](STORAGE.md), and
 [Web security](WEB_SECURITY.md) for fixed resource controls.
 

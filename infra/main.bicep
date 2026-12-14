@@ -53,6 +53,7 @@ var webAppName = '${normalizedPrefix}-${environment}-web-${normalizedSuffix}'
 var vnetName = '${normalizedPrefix}-${environment}-vnet-${normalizedSuffix}'
 var blobEndpointName = '${normalizedPrefix}-${environment}-blob-pe-${normalizedSuffix}'
 var webEndpointName = '${normalizedPrefix}-${environment}-web-pe-${normalizedSuffix}'
+var keyVaultName = 'kv${normalizedPrefix}${environment}${normalizedSuffix}'
 
 module storage './modules/storage.bicep' = {
   name: 'storage'
@@ -116,6 +117,34 @@ module endpoints './modules/private-endpoints.bicep' = {
     appId: web.outputs.appId
     blobPrivateDnsZoneId: dns.outputs.blobPrivateDnsZoneId
     webPrivateDnsZoneId: dns.outputs.webPrivateDnsZoneId
+  }
+}
+
+module keyVault './modules/key-vault.bicep' = {
+  name: 'keyVault'
+  params: {
+    name: keyVaultName
+    location: location
+    tags: tags
+    vnetId: network.outputs.vnetId
+    privateEndpointSubnetId: network.outputs.privateEndpointSubnetId
+  }
+}
+
+module blobContainer './modules/blob-container.bicep' = {
+  name: 'blobContainer'
+  params: {
+    storageName: storage.outputs.storageName
+  }
+}
+
+module identityAccess './modules/identity-access.bicep' = {
+  name: 'identityAccess'
+  params: {
+    principalId: web.outputs.principalId
+    vaultName: keyVault.outputs.vaultName
+    storageName: storage.outputs.storageName
+    containerName: blobContainer.outputs.containerName
   }
 }
 

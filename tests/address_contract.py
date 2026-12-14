@@ -12,8 +12,9 @@ RFC1918 = tuple(ip_network(prefix) for prefix in ('10.0.0.0/8', '172.16.0.0/12',
 def assert_address_contract(values):
     """Require canonical RFC1918 IPv4, containment, separation and capacity.
 
-    /24 or larger is this blueprint's conservative integration capacity policy,
-    not a claim about the provider's minimum subnet size or Azure acceptance.
+    The integration subnet follows the example's conservative /24 sizing.
+    The three private endpoints need room for three addresses plus Azure's five
+    reserved addresses.
     """
     networks = {}
     for name in ADDRESS_PARAMETERS:
@@ -39,3 +40,5 @@ def assert_address_contract(values):
         raise InspectionError('integrationSubnetPrefix/privateEndpointSubnetPrefix: subnets must not overlap')
     if integration.prefixlen > 24:
         raise InspectionError('integrationSubnetPrefix: conservative capacity requires /24 or larger')
+    if endpoint.prefixlen > 29:
+        raise InspectionError('privateEndpointSubnetPrefix: three private endpoints require /29 or larger')

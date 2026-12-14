@@ -24,8 +24,8 @@ class SecurityDocumentationTests(unittest.TestCase):
                 self.assertIn(concept, source)
         self.assertRegex(source, r'public network access.{0,30}disabled')
         self.assertRegex(source, r'network reachability does not grant.{0,40}authorization')
-        self.assertRegex(source, r'no storage rbac role assignments')
-        self.assertRegex(source, r'managed identity alone grants no storage permissions')
+        self.assertIn('storage blob data reader', source)
+        self.assertIn('at container scope', source)
         self.assertNotRegex(source, r'until future private networking|no containers, private endpoints')
 
     def test_storage_guide_links(self):
@@ -40,8 +40,8 @@ class SecurityDocumentationTests(unittest.TestCase):
     def test_architecture_separates_private_network_paths_from_authorization(self):
         source = text('docs/ARCHITECTURE.md')
         self.assertRegex(source, r'network reachability does not grant.{0,40}authorization')
-        self.assertRegex(source, r'managed identity alone grants no storage permissions')
-        self.assertRegex(source, r'no role assignments')
+        self.assertIn('two scoped role assignments', source)
+        self.assertIn('secret reads in the dedicated vault', source)
         self.assertIn('publicnetworkaccess', source)
         self.assertIn('disabled', source)
         self.assertRegex(source, r'template design, not measured runtime')
@@ -54,9 +54,10 @@ class SecurityDocumentationTests(unittest.TestCase):
                 if path == 'SECURITY.md':
                     self.assertIn('nothing has been deployed', source)
                     self.assertIn('not production-ready', source)
-                    for concept in ('web app private endpoint', 'blob private endpoint',
+                    for concept in ('web app private endpoint', 'blob private endpoint', 'vault private endpoint',
                                     'dns zone groups', 'outbound vnet integration',
-                                    'private endpoint approval'):
+                                    'private endpoint approval', 'key vault secrets user',
+                                    'storage blob data reader', 'purge protection'):
                         self.assertIn(concept, source)
                     self.assertNotRegex(source, r'no private endpoints|until future networking')
                 else:
@@ -66,15 +67,16 @@ class SecurityDocumentationTests(unittest.TestCase):
                     self.assertRegex(source, r'not.{0,100}production assurance')
                 self.assertIn('static configuration', source)
                 self.assertIn('runtime security', source)
-                self.assertIn('a managed identity alone grants no storage permissions', source)
+                self.assertIn('storage blob data reader', source)
+                self.assertIn('key vault secrets user', source)
                 self.assertNotRegex(source, r'\b(?:is|are)\s+(?:fully\s+)?production[- ]ready\b')
 
     def test_threat_model_records_gaps_and_compiler_limits(self):
         source = text('docs/THREAT_MODEL.md')
         for phrase in (
-            'no role assignments', 'no key vault',
+            'disables trusted-service bypass', 'purge protection', 'inherited or later assignments',
             'no monitoring', 'no app service deployment runtime',
-            'no authorized app-to-storage transaction',
+            'no authorized app-to-storage or app-to-vault transaction',
             'template compilation cannot prove effective policy', 'sku availability',
             'global name uniqueness', 'costs, or real deployment',
             'infrastructure would bill if deployed',

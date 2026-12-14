@@ -5,11 +5,10 @@ assertions to inspect source and compiled-template contracts. No Azure account,
 Azure CLI, subscription, credentials or authentication is required. This workflow
 performs no deployment or runtime application checks.
 
-On December 7, 2026, the v0.2.0 source passed the local Docker check using
-Bicep 0.37.4 and Python 3.12.16. With container networking disabled, the check
-completed Bicep lint, template and dev parameter compilation, and all 120 unittest
-cases. These results cover the offline contracts described below. Azure deployment
-and connectivity remain unverified.
+The December 14, 2026 v0.3.0 Docker run used `--network none` and passed Bicep
+lint, template and dev parameter compilation, and all 129 tests. A comparison
+against freshly compiled v0.2.0 confirmed equivalent main parameters and outputs,
+the same six existing module deployments, and byte-identical dev parameter JSON.
 
 ## Tools and supported commands
 
@@ -57,10 +56,11 @@ image needs internet access for tools; the container check run needs none.
 | Area | Authored assertions |
 | --- | --- |
 | Resource security | Linux Basic plan SKU/capacity, managed identity, disabled public access, HTTPS/TLS/SCM, disabled FTPS/debugging, Shared Key and blob public access, and default OAuth. |
-| Composition | Six exact module inventories, parameter/output ownership and dependencies; twelve nonsecret main outputs and internal DNS outputs. |
+| Composition | Nine exact module inventories, parameter and output ownership, dependencies, and the original twelve nonsecret main outputs. |
 | Network | One VNet with two inline subnets, delegated integration, endpoint policy, Azure-provided DNS and rejection of unexpected network resources. |
 | Private DNS | Exact zones and child VNet links, global location, disabled registration, parent/name/dependency associations and rejection of manual records. |
-| Endpoints | Blob/storage and sites/app associations, endpoint subnet, automatic connections and one matching child DNS zone group per endpoint. |
+| Endpoints | Blob/storage, sites/app, and vault/Key Vault associations, endpoint subnet, automatic connections, and one matching child DNS zone group per endpoint. |
+| Identity and secrets | Vault RBAC, network and recovery settings, private container, two fixed read roles on resource scopes, principal ownership, and deterministic assignment names. |
 | Routing | Required integration subnet reference and explicit Route All false; inbound access is a separate endpoint contract. |
 | Addresses | Nine fictional dev inputs and main defaults; canonical RFC1918 IPv4, containment, nonoverlap and conservative integration capacity. CIDR arithmetic is an offline example check, not a Bicep decorator. |
 | Mutations | Independent positives and single-control negatives for security, cross-wiring, missing/duplicate resources, wrong zones/subnets, unsafe outputs and invalid address layouts. |
@@ -86,6 +86,7 @@ DNS resolution, effective authorization, runtime reachability or production
 security. Linked/symbolic templates fail explicitly in the inspector rather than
 producing an incomplete inventory. Principal IDs are deployment-time values.
 
-The reference includes private networking but no application workload or storage
-RBAC permissions. Resources incur costs if separately deployed. See
-[Architecture](ARCHITECTURE.md) and [Networking](NETWORKING.md) for technical scope.
+The reference includes private networking and scoped RBAC. An application
+workload and secret values are outside the template. Resources incur costs if
+separately deployed. See [Architecture](ARCHITECTURE.md), [Networking](NETWORKING.md),
+and [Identity and secrets](IDENTITY.md).

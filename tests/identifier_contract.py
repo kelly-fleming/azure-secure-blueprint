@@ -7,8 +7,10 @@ OUTPUT_OWNERS = {
     'privateEndpointSubnetId': 'network', 'blobPrivateEndpointId': 'endpoints',
     'webPrivateEndpointId': 'endpoints',
     'blobPrivateDnsZoneId': 'dns', 'webPrivateDnsZoneId': 'dns',
+    'vaultName': 'keyVault', 'containerName': 'blobContainer',
 }
-MAIN_OUTPUTS = {name: owner for name, owner in OUTPUT_OWNERS.items() if owner != 'dns'}
+MAIN_OUTPUTS = {name: owner for name, owner in OUTPUT_OWNERS.items()
+                if owner not in {'dns', 'keyVault', 'blobContainer'}}
 MODULE_OUTPUT_PATTERNS = {
     'storageId': r"\[resourceId\('Microsoft.Storage/storageAccounts', parameters\('name'\)\)\]",
     'storageName': r"\[parameters\('name'\)\]",
@@ -24,6 +26,8 @@ MODULE_OUTPUT_PATTERNS = {
     'webPrivateEndpointId': r"\[resourceId\('Microsoft.Network/privateEndpoints', parameters\('webEndpointName'\)\)\]",
     'blobPrivateDnsZoneId': r"\[resourceId\('Microsoft.Network/privateDnsZones', 'privatelink.blob.core.windows.net'\)\]",
     'webPrivateDnsZoneId': r"\[resourceId\('Microsoft.Network/privateDnsZones', 'privatelink.azurewebsites.net'\)\]",
+    'vaultName': r"\[parameters\('name'\)\]",
+    'containerName': 'app-data',
 }
 
 

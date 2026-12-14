@@ -83,7 +83,7 @@ class ParameterBoundaryMutationTests(unittest.TestCase):
             document = parameter_fixture()
             for name, value in {
                 'vnetAddressPrefix': '172.20.0.0/16', 'integrationSubnetPrefix': '172.20.4.0/23',
-                'privateEndpointSubnetPrefix': '172.20.8.0/24', 'appServicePlanSku': sku,
+                'privateEndpointSubnetPrefix': '172.20.8.0/29', 'appServicePlanSku': sku,
             }.items():
                 document['parameters'][name]['value'] = value
             with self.subTest(sku=sku):
@@ -126,6 +126,12 @@ class ParameterBoundaryMutationTests(unittest.TestCase):
                 document['parameters'][name] = value
                 with self.subTest(parameter=name, value=value), self.assertRaises(InspectionError):
                     assert_parameter_contract(document)
+
+    def test_endpoint_subnet_must_have_capacity_for_three_endpoints(self):
+        document = parameter_fixture()
+        document['parameters']['privateEndpointSubnetPrefix']['value'] = '10.20.2.0/30'
+        with self.assertRaisesRegex(InspectionError, 'privateEndpointSubnetPrefix: three private endpoints'):
+            assert_parameter_contract(document)
 
     def test_secret_parameter_and_reference_are_rejected(self):
         for change in ('extra', 'reference', 'expression'):

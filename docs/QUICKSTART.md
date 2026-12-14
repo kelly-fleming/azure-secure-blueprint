@@ -77,8 +77,8 @@ Prefer rerunning the full script after fixing the cause. Missing artifacts cause
 compiled tests to fail with setup advice, and boundary tests reject outputs older
 than their inputs. Avoid concurrent checks in one checkout.
 
-Inspect the generated JSON for the six nested modules, fixed security settings,
-Web App plan reference, and nonsecret name/ID/principal outputs. Tests do not
+Inspect the generated JSON for the nine nested modules, fixed security settings,
+scoped role assignments, and nonsecret name/ID/principal outputs. Tests do not
 evaluate runtime ARM expressions or supply an actual principal ID. Example names
 are not reserved or guaranteed globally unique; select a region with available
 Linux Basic capacity before deployment. See [Parameters](PARAMETERS.md) before changing example values.
@@ -96,9 +96,8 @@ credentials. See [Validation](VALIDATION.md) for the workflow and covered contra
 Source tests, generated-template assertions, and synthetic regression fixtures
 provide different evidence; [Test strategy](TEST_STRATEGY.md) explains their limits.
 
-Compilation alone cannot prove provider acceptance, name availability, costs,
-effective network isolation, or authorization. Public access is disabled and no
-app-to-storage RBAC is supplied; private networking is declared in the template. Managed identity grants no
-permissions by itself. Review [Architecture](ARCHITECTURE.md) for scope and
-tradeoffs. Resources are cost-bearing if
-separately deployed; this guide includes no deployment path.
+Compilation checks declared configuration. Provider acceptance, name availability,
+costs, effective network isolation, and authorization depend on the target
+environment. No Azure deployment is needed for the source-only workflow.
+Resources are cost-bearing if separately deployed. See [Architecture](ARCHITECTURE.md)
+and [Identity and secrets](IDENTITY.md).

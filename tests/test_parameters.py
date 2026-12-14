@@ -47,14 +47,18 @@ class ParameterSourceTests(unittest.TestCase):
             'private-dns.bicep': ({'vnetId', 'tags'}, {'blobPrivateDnsZoneId', 'webPrivateDnsZoneId'}),
             'web-app.bicep': ({'name', 'location', 'tags', 'planId', 'integrationSubnetId'}, {'appId', 'appName', 'principalId'}),
             'private-endpoints.bicep': ({'location', 'tags', 'blobEndpointName', 'webEndpointName', 'privateEndpointSubnetId', 'storageId', 'appId', 'blobPrivateDnsZoneId', 'webPrivateDnsZoneId'}, {'blobPrivateEndpointId', 'webPrivateEndpointId'}),
+            'key-vault.bicep': ({'name', 'location', 'tags', 'vnetId', 'privateEndpointSubnetId'}, {'vaultName'}),
+            'blob-container.bicep': ({'storageName'}, {'containerName'}),
+            'identity-access.bicep': ({'principalId', 'vaultName', 'storageName', 'containerName'}, set()),
         }
         interface_section = guide.split('## Resource inventories', 1)[0]
         rows = re.findall(r'^\| ([\w-]+\.bicep) \| ([^|]+) \| ([^|]+) \|$', interface_section, re.M)
         self.assertEqual({row[0] for row in rows}, set(expected))
-        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(rows), len(expected))
         for filename, parameters, outputs in rows:
             with self.subTest(module=filename):
                 documented = ({value.strip() for value in parameters.split(',')},
+                              set() if outputs.strip() == 'None' else
                               {value.strip() for value in outputs.split(',')})
                 self.assertEqual(documented, expected[filename])
                 module = (ROOT / 'infra/modules' / filename).read_text(encoding='utf-8')
@@ -66,11 +70,12 @@ class ParameterSourceTests(unittest.TestCase):
     def test_documented_zone_group_location_and_tags_boundary(self):
         guide = ' '.join((ROOT / 'infra/modules/README.md').read_text(encoding='utf-8').lower().split())
         self.assertRegex(guide, r'child dns zone groups declare neither location nor tags')
-        source = (ROOT / 'infra/modules/private-endpoints.bicep').read_text(encoding='utf-8')
-        groups = re.findall(r"(?ms)^resource \w+ 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@[^']+' = \{(.*?)^\}", source)
-        self.assertEqual(len(groups), 2)
-        for group in groups:
-            self.assertNotRegex(group, r'(?m)^\s*(?:location|tags):')
+        for filename, count in (('private-endpoints.bicep', 2), ('key-vault.bicep', 1)):
+            source = (ROOT / 'infra/modules' / filename).read_text(encoding='utf-8')
+            groups = re.findall(r"(?ms)^resource \w+ 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@[^']+' = \{(.*?)^\}", source)
+            self.assertEqual(len(groups), count)
+            for group in groups:
+                self.assertNotRegex(group, r'(?m)^\s*(?:location|tags):')
 
     def test_interface_guide_local_links(self):
         for relative in ('docs/PARAMETERS.md', 'infra/modules/README.md'):
@@ -118,14 +123,17 @@ class ParameterSourceTests(unittest.TestCase):
         self.assertIn("var storageAccountName = '${normalizedPrefix}${environment}${normalizedSuffix}'", source)
         self.assertIn("var appServicePlanName = '${normalizedPrefix}-${environment}-plan-${normalizedSuffix}'", source)
         self.assertIn("var webAppName = '${normalizedPrefix}-${environment}-web-${normalizedSuffix}'", source)
+        self.assertIn("var keyVaultName = 'kv${normalizedPrefix}${environment}${normalizedSuffix}'", source)
         for variable, role in (('vnetName', 'vnet'), ('blobEndpointName', 'blob-pe'), ('webEndpointName', 'web-pe')):
             self.assertIn("var " + variable + " = '${normalizedPrefix}-${environment}-" + role + "-${normalizedSuffix}'", source)
 
     def test_independent_name_bound_fixtures(self):
-        for prefix, suffix in (('ab', '123456'), ('abcdef', '123456789012'), ('demo', 'sample01')):
+        for prefix, suffix in (('ab', '123456'), ('abcdef', '123456789012'), ('123456', '123456789012'),
+                               ('demo', 'sample01')):
             with self.subTest(prefix=prefix, suffix=suffix):
                 storage = f'{prefix}dev{suffix}'
                 self.assertRegex(storage, r'^[a-z0-9]{3,24}$')
+                self.assertRegex(f'kv{storage}', r'^[a-z][a-z0-9]{2,23}$')
                 for name in (f'{prefix}-dev-plan-{suffix}', f'{prefix}-dev-web-{suffix}'):
                     self.assertLessEqual(len(name), 60)
                     self.assertRegex(name, r'^[a-z0-9][a-z0-9-]*[a-z0-9]$')
