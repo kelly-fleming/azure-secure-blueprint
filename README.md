@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/kelly-fleming/azure-secure-blueprint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kelly-fleming/azure-secure-blueprint/actions/workflows/ci.yml)
 
+[![Release](https://img.shields.io/github/v/release/kelly-fleming/azure-secure-blueprint)](https://github.com/kelly-fleming/azure-secure-blueprint/releases/latest)
+
+See the [changelog](CHANGELOG.md) for version history and technical changes.
+
 **v0.3.0 · Identity and secrets management**
 
 A fictional, source-only Azure Bicep reference architecture demonstrating modular
@@ -27,6 +31,61 @@ HTTPS/TLS settings, disabled Web App FTPS/debugging, and disabled Storage Shared
 Key/blob public access are retained. Route All is false. DNS resolution, endpoint
 approval, effective permissions, and runtime connectivity require live validation.
 Resources incur costs if deployed.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    CLIENT["Private client<br/>Outside template scope"]
+
+    subgraph RG["Existing Azure resource group"]
+        PLAN["Linux App Service Plan"]
+        APP["Web App<br/>System-assigned managed identity"]
+
+        subgraph VNET["Virtual network"]
+            INT["Delegated integration subnet"]
+
+            subgraph EP["Private endpoint subnet"]
+                WEBPE["Web App endpoint"]
+                BLOBPE["Blob endpoint"]
+                KVPE["Key Vault endpoint"]
+            end
+        end
+
+        DNS["Three private DNS zones<br/>VNet links and endpoint associations"]
+
+        STORAGE["StorageV2<br/>Private app-data container"]
+        KV["Key Vault<br/>RBAC and purge protection"]
+    end
+
+    PLAN -. Hosting .-> APP
+    CLIENT -->|Private HTTPS| WEBPE
+    WEBPE --> APP
+
+    APP -->|Outbound integration| INT
+    INT --> BLOBPE
+    INT --> KVPE
+
+    BLOBPE --> STORAGE
+    KVPE --> KV
+
+    DNS -.-> WEBPE
+    DNS -.-> BLOBPE
+    DNS -.-> KVPE
+
+    APP -. Container-scoped Blob Data Reader .-> STORAGE
+    APP -. Vault-scoped Key Vault Secrets User .-> KV
+
+    classDef compute fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef network fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
+    classDef secure fill:#dcfce7,stroke:#16a34a,color:#14532d
+
+    class PLAN,APP compute
+    class INT,WEBPE,BLOBPE,KVPE,DNS network
+    class STORAGE,KV secure
+```
+
+*The architecture demonstrates intended private network connectivity, managed identity integration, and resource-scoped authorization defined by modular Azure Bicep templates. Validation is performed offline without deploying Azure resources.*
 
 ## Offline workflow
 
